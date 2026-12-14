@@ -6,8 +6,8 @@ import {lighting} from './lighting.js';
 import {makeOrders,makeTimer} from './orders.js';
 import {createShutter} from './shutter.js';
 import {createHouse} from './house.js';
-import {createCat} from './cat.js';
-import {createRoof} from './roof.js';
+import {createCat} from './cat.js?v=21';
+import {createRoof} from './roof.js?v=21';
 
 const $=s=>document.querySelector(s),box=el=>el.getBoundingClientRect();
 const clamp=(a,b,c)=>Math.min(c,Math.max(a,b)),PI=Math.PI;
@@ -118,7 +118,13 @@ async function start(){
  doors.add(shutter.group);board.add(timer.group);
  const house=createHouse(building?.scene),cat=createCat(),pieces=cargo(board,models),cam=camera(),catCam=camera(),keyCam=camera(),roofCam=camera();
  const key=models.getObjectByName('K').clone();key.material=key.material.clone();finishProp('K',key.material);key.material.transparent=true;
- board.add(house.group);portrait.add(cat.group);reward.add(key);
+ board.add(house.group);portrait.add(cat.group);
+ const shade=new T.Mesh(new T.PlaneGeometry(.76,.069),new T.MeshBasicMaterial({
+  transparent:true,map:contactMap(),opacity:.83,depthWrite:false,toneMapped:false
+ }));
+ shade.position.set(.03,-.492,.077);portrait.add(shade);reward.add(key);
+ const palm=new T.Vector3();
+ let reach=0;
  renderer.autoClear=false;renderer.setClearColor(0,0);
  ratio=clamp(1,window.devicePixelRatio||1,2);
  let roof,roofNode,width=1,height=1,layout,catBox,rect,boardBox,signBox,modeStart=0,elapsed=0,mx=0,my=0,good=0,samples=0,sampleTime=0;
@@ -144,7 +150,8 @@ async function start(){
    layout={shaft:part(0,s.width),rooms:part(s.width,r.width)};
    house.layout(layout);
    // Bleed beyond the front edges keeps airborne cargo and the ears visible.
-   rect={left:f.left-12,top:f.top-16,bottom:f.bottom+12,width:f.width+24,height:f.height+28};
+   const pad=Math.max(16,box(kitty).width*.22);
+   rect={left:f.left-12,top:f.top-pad,bottom:f.bottom+12,width:f.width+24,height:f.height+pad+12};
    boardBox={left:s.left,bottom:s.bottom,width:w,height:h};
    setProjection(cam,w,h,3);
    const extra=h*.21;
@@ -159,9 +166,17 @@ async function start(){
   }
   width=Math.max(1,Math.round(rect.width));height=Math.max(1,Math.round(rect.height));
   if(mode!=='roof'){
-   const b=box(kitty),w=b.width*1.14;
-   catBox={left:b.left-(w-b.width)/2,bottom:b.bottom+b.width*.061,width:w,height:w};
-   setProjection(catCam,w,w,1.14);
+   // The paw line belongs to the ledge, independent of the cat's head tilt.
+   // Keep the entire tail in the portrait even on a narrow victory screen.
+   const b=box(kitty),u=b.width,win=mode==='portrait';
+   const stacked=!win&&matchMedia('(max-aspect-ratio:1/1)').matches;
+   const ledge=box($(stacked?'.eaves':'.balcony'));
+   const base=win?b.bottom-3:stacked?ledge.bottom-2:ledge.top+.57*ledge.height;
+   const ceiling=win?rect.top+2:stacked?box($('.hud')).bottom+4:box($('.speech')).bottom+.062*u;
+   const scale=Math.min(u*(win?.9:.964),(base-ceiling)/1.166);
+   const cx=b.left+u*(win?.5:stacked?.482:.494),cy=base-.555*scale,w=scale*1.34;
+   catBox={left:cx-w*.5,bottom:cy+w*.5,width:w,height:w};
+   setProjection(catCam,w,w,1.34);
   }
   Object.assign(element.style,{left:(rect.left-container.left)+'px',top:(rect.top-container.top)+'px',width:width+'px',height:height+'px'});
   const renderDpr=Math.min(ratio,Math.max(1,Math.sqrt(2950000/(width*height))));
@@ -194,6 +209,7 @@ async function start(){
   const reduced=v.reduced,d=reduced?0:Math.min(dt,.06);
   elapsed+=d;
   if(mode!==lastMode){
+   embedded.classList.remove('plush-loading');
    lastMode=mode;modeStart=now;dirty=true;
    embedded.classList.toggle('webgl',mode==='play');
    embedded.classList.toggle('cat-gl',mode==='portrait'||mode==='play');
@@ -241,13 +257,23 @@ async function start(){
   }else{
    viewport(catBox);
    const t=Math.max(0,(now-v.wave)/1000);
-   cat.update({...v.pose,dt:d,t:reduced?0:v.pose?.t||0,wave:reduced||t>=1?0:Math.sin(t*PI)**.65});
+   // Meet the falling key with a paw. Release smoothly into the victory bounce.
+   const catchKey=mode==='play'&&!reduced?v.prize?.arrival||0:0;
+   reach=mode!=='play'||reduced?0:Math.max(catchKey,reach*Math.exp(-10*d));
+   cat.update({...v.pose,catchKey:reach,dt:d,t:reduced?0:v.pose?.t||0,wave:reduced||t>=1?0:Math.sin(t*PI)**.65});
    renderer.render(portrait,catCam);
    if(v.prize&&mode==='play'){
     const k=v.prize;
     renderer.setViewport(0,0,width,height);renderer.setScissor(0,0,width,height);renderer.clearDepth();
     const m=4/width;
-    key.position.set((k.x-rect.left-width/2)*m,(rect.bottom-k.y-height/2)*m,0);
+    let {x,y}=k;
+    if(catchKey){
+     palm.set(0,-.052,0).applyMatrix4(cat.palm.matrixWorld).project(catCam);
+     const targetX=catBox.left+(.5+.5*palm.x)*catBox.width;
+     const targetY=catBox.bottom-(.5+.5*palm.y)*catBox.height;
+     x+=(targetX-x)*catchKey;y+=(targetY-y)*catchKey;
+    }
+    key.position.set((x-rect.left-width/2)*m,(rect.bottom-y-height/2)*m,0);
     key.scale.setScalar(k.size*m);key.rotation.y=k.angle;key.material.opacity=k.opacity;
     key.material.emissive.setRGB(.28,.11,.015);
     renderer.render(reward,keyCam)
@@ -261,7 +287,7 @@ async function start(){
  }
  function refresh(){dirty=true;wake()}
  const observer=new ResizeObserver(refresh);
- for(const el of [machine,field,dialog,kitty,$('.rack')])observer.observe(el);
+ for(const el of [machine,field,dialog,kitty,$('.rack'),$('.speech')])observer.observe(el);
  new MutationObserver(refresh).observe(dialog,{attributes:true,attributeFilter:['class','open'],childList:true});
  window.addEventListener('resize',refresh,{passive:true});
  document.addEventListener('visibilitychange',()=>{last=0;refresh()});
@@ -270,4 +296,4 @@ async function start(){
  window.diorama={refresh,roof:refresh,guest(bit){roof?.callGuest(bit);wake()},get active(){return !broken&&embedded.classList.contains('cat-gl')}};
  wake()
 }
-start().catch(fallback);
+start().catch(fallback).finally(()=>{if(!window.diorama)embedded.classList.remove('plush-loading')});

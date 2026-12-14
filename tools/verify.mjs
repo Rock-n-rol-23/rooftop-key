@@ -50,3 +50,35 @@ for(let i=0;i<31;i++){
  solve(task,route(task.start,task,replay(task)));
 }
 console.log('PASS 36 campaign levels, 328 moves, 31 daily puzzles');
+
+// Guard the silhouette at the narrowest crop, the victory portrait.
+// Check projected mesh vertices, including the flexible ears and tail.
+const {createCat}=await import('../scene/cat.js');
+const distance=1.34/(2*Math.tan(Math.PI/12));
+for(const gray of [false,true]){
+ const cat=createCat(gray),arm=cat.palm.geometry.attributes.position;
+ const resting=arm.array.slice();
+ const poses=[{}, {tilt:-11,bat:1,neckX:.9,neckY:-.8}, {tilt:9,play:1},
+  {wave:1,blink:1}, {catchKey:1}, {t:1,tilt:-14,win:1,pleased:1,jump:1},
+  {land:1}, {rest:1,tilt:-5}, {}];
+ for(const pose of poses){
+  cat.update({dt:1/60,...pose});cat.group.updateMatrixWorld(true);
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+  cat.group.traverseVisible(mesh=>{
+   if(!mesh.geometry)return;
+   const p=mesh.geometry.attributes.position.array,e=mesh.matrixWorld.elements;
+   for(let i=0;i<p.length;i+=3){
+    const x=p[i],y=p[i+1],z=p[i+2];
+    const k=distance/(distance-e[2]*x-e[6]*y-e[10]*z-e[14]);
+    const u=(e[0]*x+e[4]*y+e[8]*z+e[12])*k;
+    const v=(e[1]*x+e[5]*y+e[9]*z+e[13])*k;
+    minX=Math.min(minX,u);maxX=Math.max(maxX,u);minY=Math.min(minY,v);maxY=Math.max(maxY,v);
+   }
+  });
+  assert.ok(minX>-.551&&maxX<.551&&minY>-.562&&maxY<.617,
+   JSON.stringify({gray,pose,minX,maxX,minY,maxY}));
+  assert.ok(maxX-minX>.85&&maxY-minY>.87,'Incomplete silhouette');
+ }
+ assert.deepEqual(arm.array,resting,'Paw must return to the same rest pose');
+}
+console.log('PASS both kittens, 9 poses, projected bounds and paw reset');

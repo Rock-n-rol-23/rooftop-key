@@ -156,8 +156,8 @@ export function createRoof(createCat) {
  const sunlight=shadow(group,.12,floor+.015,-.29,5.32,3.98);
  const cat=createCat(),friend=createCat(true);
  group.add(cat.group,friend.group);
- cat.group.scale.setScalar(3.64);friend.group.scale.setScalar(1.92);
- friend.group.position.set(-2.87,-1.19,.05);friend.group.rotation.y=.27;
+ cat.group.scale.setScalar(3.25);friend.group.scale.setScalar(1.76);
+ friend.group.position.set(-2.87,-1.228,.05);friend.group.rotation.y=.27;
  const friendShadow=shadow(group,-2.82,floor+.016,.1,2.46,2.34);
  // Tufted pillow. Vertex displacement shapes scallops around the cat and a sunk seat.
  const bed=layer(0,floor,0),rim=layer(0,floor,0),quilt=layer(0,floor,0);
@@ -211,7 +211,7 @@ export function createRoof(createCat) {
  for(const g of [bed,rim,quilt])bake(g);
  const softAO=shadow(group,0,-1.52,.04,3.93,2.93);
  const paws=layer();
- for(const x of [-.56,.81]) shadow(paws,x,.014,.87,1.3,1.51);
+ for(const x of [-.22,.52]) shadow(paws,x,.014,.87,.94,1.16);
 
 
  // Tripod with brass adjusters, a flared refractor and a doublet objective.
@@ -393,7 +393,7 @@ export function createRoof(createCat) {
   softAO.visible=!!a;softAO.position.y=floor+base+.048;softAO.position.z=.49;paws.position.y=floor+(a?base+.027:0);
   const ds=Math.max(0,t-scopeAt); tube.rotation.z= -.836+(reduced?0:.32*S(ds*7)*Math.exp(-1.85*ds));tube.rotation.x=.74;
   kite.rotation.z=-.12+.09*S(.98*t);kite.position.y=1.18+.1*C(t);
-  crown.position.set(.13,cat.group.position.y+1.233+.025*C(t*2),.61);crown.rotation.z=-.105;
+  crown.position.set(.13,cat.group.position.y+1.37-.09*pose.rest+.025*C(t*2),.61);crown.rotation.z=-.105;
   for(const [i,b] of birds.entries()){
    b.root.visible=i?!!(extra&8):c>=2;
    if(!b.root.visible)continue;

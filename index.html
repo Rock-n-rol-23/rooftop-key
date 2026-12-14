@@ -18,17 +18,26 @@
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="800">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="assets/plush-sitting.webp" as="image">
+<link rel="modulepreload" href="scene/three.js">
+<script>
+ // Keep the sitting silhouette during the first WebGL shader compilation.
+ if(window.WebGL2RenderingContext&&location.protocol!=='file:'){
+  document.documentElement.classList.add('plush-loading');
+  setTimeout(()=>document.documentElement.classList.remove('plush-loading'),4500);
+ }
+</script>
 <link rel="preload" href="assets/plush.webp" as="image">
 <link rel="preload" href="assets/rooms.webp" as="image">
 <link rel="preload" href="assets/items.webp" as="image">
-<link rel="stylesheet" href="game.css?v=2">
-<script src="game.js?v=2" defer></script>
+<link rel="stylesheet" href="game.css?v=21">
+<script src="game.js?v=21" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "VideoGame",
   "name": "Ключ от крыши",
-  "softwareVersion": "2.0",
+  "softwareVersion": "2.1",
   "alternateName": "Rooftop Key",
   "inLanguage": "ru",
   "url": "https://rock-n-rol-23.github.io/rooftop-key/",

@@ -923,7 +923,11 @@ dialog[open]::backdrop{animation:dim .42s ease-out both;background:#130b2e9e;bac
 .webgl #shaft{background:none;box-shadow:none;z-index:1}
 .webgl :is(#car,.call,.wire,.place i,.flying.cargo,.flyingKey),
 .webgl #shaft:before,.webgl #shaft:after,.webgl .place:before,
-.cat-gl #kitten,.cat-gl #fur{opacity:0!important}
+.cat-gl #kitten,.cat-gl #fur,.plush-loading .friend #kitten,.plush-loading .friend #fur{opacity:0!important}
+.plush-loading .friend #plush:before{content:"";position:absolute;pointer-events:none;left:-9%;width:117%;bottom:-6.4%;aspect-ratio:1;background:url("assets/plush-sitting.webp") center/contain no-repeat}
+@media(max-aspect-ratio:1/1){
+ .plush-loading .friend #plush:before{left:-8%;width:113%;bottom:-6.5%}
+}
 .roof-gl .ter-roof>svg,.roof-gl .ter-roof:before{visibility:hidden}
 .roof-gl .ter-roof{cursor:pointer}
 #sky .view{filter:blur(1.6px);transform:scale(1.01)}

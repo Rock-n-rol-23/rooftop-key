@@ -1250,6 +1250,8 @@ async function keyFlight(){
   await clock(550,t=>set(mx,my,size*(1+.11*Math.sin(t*Math.PI)),2*Math.PI*spring(t,.82,7.4)),false);
   await clock(470,t=>{
    const p=t*t*(3-2*t),f=4*p*(1-p);
+   const reach=Math.min(1,t*1.25);
+   k.arrival=reach*reach*(3-2*reach);
    set(mx+(X-mx)*p,my+(Y-my)*p-Math.min(my,Y)*.58*f,size*(1-.79*p),Math.PI*2+.38*f,Math.min(1,(1-t)*7));
    aura.style.opacity=(1-p);
   },false);
@@ -2202,7 +2204,10 @@ document.addEventListener('keydown',e=>{
 
 begin(level,true,saved.playingDay===today()&&meta.last!==today()?today():null);
 if(window.WebGL2RenderingContext&&location.protocol!=='file:'){
- import('./scene/diorama.js').catch(e=>console.warn('Запущена облегчённая сцена',e));
+ import('./scene/diorama.js?v=21').catch(e=>{
+  document.documentElement.classList.remove('plush-loading');
+  console.warn('Запущена облегчённая сцена',e);
+ });
 }
 el('brief').hidden=true;
 setInterval(tickClock,1000);
