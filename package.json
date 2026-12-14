@@ -1,0 +1,17 @@
+{
+  "name": "rooftop-key",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tools/verify.mjs",
+    "build": "esbuild tools/engine.js --bundle --format=esm --minify --outfile=scene/three.js && node tools/props.mjs && node tools/house.mjs"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "4.1.1",
+    "@gltf-transform/extensions": "4.1.1",
+    "@gltf-transform/functions": "4.1.1",
+    "draco3dgltf": "1.5.7",
+    "esbuild": "0.24.2",
+    "three": "0.170.0"
+  }
+}

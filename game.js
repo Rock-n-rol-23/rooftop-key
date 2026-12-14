@@ -174,7 +174,7 @@ const validIndex=n=>Number.isInteger(n)&&n>=0&&n<levels.length;
 let saved={};try{saved=JSON.parse(localStorage.getItem(storeKey)||'{}')||{}}catch{}
 const int=n=>Number.isSafeInteger(n)&&n>=0?n:0;
 const best=levels.map((l,i)=>{const v=int(saved.best?.[i]);return v>=l.par?v:null});
-let level=validIndex(saved.level)?saved.level:0,state,history='',at=1,hints=0,cue=-1,busy=false,pending=null,screen='',sound=saved.sound!==false,audio=null;
+let level=validIndex(saved.level)?saved.level:0,state,history='',at=1,hints=0,cue=-1,busy=false,screen='',sound=saved.sound!==false,audio=null;
 let flags,runDay=null,reward=0,earned='',undoHint=false;
 const DAY=86400000,today=()=>Math.floor(Date.now()/DAY);
 const data=()=>runDay===null?levels[level]:daily(runDay);
@@ -183,9 +183,14 @@ const totalStars=()=>best.reduce((sum,_,i)=>sum+starsAt(i),0),done=()=>best.filt
 const prices=[1,3,6],gifts=[[7,'Лунный венок'],[14,'Воздушный змей'],[30,'Звёздная корона']];
 const old=saved.meta||{},meta={
  built:[0,1,2].map(i=>Math.min(3,int(old.built?.[i]))),
+ extras:int(old.extras)&31,sky:int(old.sky),
  dailyCount:int(old.dailyCount),last:int(old.last),streak:int(old.streak),longest:int(old.longest)
 };
-const spent=()=>meta.built.reduce((sum,n)=>sum+[0,1,4,10][n],0);
+// The wallet follows from wins and permanent purchases. Selecting owned skies is free.
+const extraPrices=[10,12,15,5,8];
+const spent=(m=meta)=>m.built.reduce((sum,n)=>sum+[0,1,4,10][n],0)+
+ extraPrices.reduce((sum,p,i)=>sum+((m.extras&(1<<i))?p:0),0);
+if(meta.sky>3||(meta.sky&&!(meta.extras&(1<<(meta.sky-1)))))meta.sky=0;
 const keys=()=>Math.max(0,done()+meta.dailyCount-spent());
 const streak=()=>meta.last>=today()-1?meta.streak:0;
 let story={history:saved.history,hints:saved.hints};
@@ -217,6 +222,7 @@ function recordWin(){
  }
 }
 function updateNav(){
+ el('home').classList.toggle('first-glow',!!best[0]&&done()===1&&!meta.built[0]&&keys()>0);
  el('wallet').textContent=keys();
  el('home').setAttribute('aria-label','Крыша Плюша. Ключей в запасе — '+keys());
  el('day').classList.toggle('ready',meta.last!==today());
@@ -557,9 +563,12 @@ for(let i=0;i<48;i++){
  dot.style.cssText='left:'+rand(1,99)+'%;top:'+rand(1,99)+'%;--t:'+rand(1.7,5.7)+'s;--d:-'+rand(0,5)+'s;--s:'+rand(1,3.8)+'px';
  el('sparks').appendChild(dot);
 }
+const springEase=window.CSS?.supports?.('animation-timing-function','linear(0,.5,1)')?
+ 'linear('+Array.from({length:37},(_,i)=>spring(i/36,.78,8).toFixed(4)).join(',')+')':'ease-out';
+document.documentElement.style.setProperty('--spring-ease',springEase);
 const playMotion=(element,frames,ms,options={})=>{
  if(reduced.matches||!element||!element.animate||document.hidden)return Promise.resolve();
- try{return element.animate(frames,{duration:ms,easing:'cubic-bezier(.22,.62,.27,1)',...options}).finished.catch(()=>{})}catch{return Promise.resolve()}
+ try{return element.animate(frames,{duration:ms,easing:springEase,...options}).finished.catch(()=>{})}catch{return Promise.resolve()}
 };
 function dots(node,count=10,big=false){
  if(reduced.matches||document.hidden)return;
@@ -1065,7 +1074,9 @@ function makePlush(){
    sightX=mix(sightX,goalX*(1-happy),dt,21);sightY=mix(sightY,goalY*(1-happy),dt,21);
    neckX=mix(neckX,sightX,dt,6.6);neckY=mix(neckY,sightY,dt,6.8);
    const tilt=neckX*3.1-6*bat+4*wonder*sin(t*4.4)+6*play+pleased*(7*sin(p*6)-6)+.85*sin(t*1.72)-5*pulse(f,.86)-6*jump;
-   renderCat({t,dt,sightX,sightY,neckX,neckY,tilt,pleased,point,win,play,bat,jump,wind,land,blink,breath,m,p,r,flickTime,earSide,anticipate:fly?.anticipate||0,focus});
+   const pose={t,dt,sightX,sightY,neckX,neckY,tilt,pleased,point,win,play,bat,jump,wind,land,blink,breath,m,p,r,flickTime,earSide,anticipate:fly?.anticipate||0,focus};
+   if(window.rooftop)window.rooftop.pose=pose;
+   if(!window.diorama?.active)renderCat(pose);
    first=false;
    resume();
  }
@@ -1080,75 +1091,197 @@ function makePlush(){
 }
 const kitten=makePlush();
 
+// A shared clock keeps the meshes and the HTML fallback in the same phase.
+// The analytic response of a damped mass to a unit step, normalized at the end.
+function spring(t,z=.69,w=9.4){
+ const b=Math.sqrt(1-z*z),s=x=>1-Math.exp(-w*z*x)*(Math.cos(b*w*x)+z/b*Math.sin(b*w*x));
+ return t<=0?0:t>=1?1:s(t)/s(1);
+}
+const pending=[];
+let waveStart=-1e4;
+const visual=window.rooftop={
+ state:'',lift:1,urgent:-1,sand:0,locked:-1,opening:null,rattle:-1e4,swap:null,impact:-1e4,pose:null,flash:[-1e4,-1e4,-1e4],prize:null,
+ done:[false,false,false],double:false,get meta(){return meta},
+ get moving(){return busy},get reduced(){return reduced.matches},
+ get mode(){return screen},get wave(){return waveStart},
+ get tilt(){return reduced.matches?[0,0]:tilt}
+};
+let tilt=[0,0],calibration=null;
+window.tiltOn=false;
+window.stopTilt=()=>{
+ window.removeEventListener('deviceorientation',orient);
+ calibration=null;tilt=[0,0];window.tiltOn=false;
+};
+reduced.addEventListener?.('change',()=>{if(reduced.matches)window.stopTilt()});
+function orient(e){
+ if(reduced.matches||!Number.isFinite(e.gamma)||!Number.isFinite(e.beta))return;
+ if(!calibration)calibration=[e.gamma,e.beta];
+ const clamp=n=>Math.min(1,Math.max(-1,n/18));
+ const a=(screenAngle()*Math.PI)/180,dx=clamp(e.gamma-calibration[0]),dy=clamp(e.beta-calibration[1]);
+ tilt=[dx*Math.cos(a)+dy*Math.sin(a),dy*Math.cos(a)-dx*Math.sin(a)];
+}
+function screenAngle(){return window.screen.orientation?.angle||window.orientation||0}
+window.enableTilt=async()=>{
+ if(!window.DeviceOrientationEvent||reduced.matches)return false;
+ try{
+  if(typeof DeviceOrientationEvent.requestPermission==='function'&&await DeviceOrientationEvent.requestPermission()!=='granted')return false;
+  calibration=null;window.addEventListener('deviceorientation',orient,{passive:true});window.tiltOn=true;return true
+ }catch{return false}
+};
+window.addEventListener('orientationchange',()=>calibration=null);
+document.addEventListener('pointermove',e=>{
+ if(e.pointerType==='mouse'&&!reduced.matches)tilt=[2*e.clientX/innerWidth-1,2*e.clientY/innerHeight-1];
+},{passive:true});
+document.addEventListener('pointerleave',()=>tilt=[0,0]);
 const carY=i=>'translateY('+(100*i)+'%)';
+function clock(ms,step,speedup=true,direct=false){
+ if(document.hidden){step(1);return Promise.resolve()}
+ return new Promise((resolve,reject)=>{
+  let elapsed=0,stamp=performance.now(),speed=1,id;
+  function tick(now){
+   try{
+    const dt=Math.max(0,now-stamp);stamp=now;
+    const target=speedup&&pending.length?1.86:1;
+    speed+=(target-speed)*(1-Math.exp(-dt/19));
+    elapsed+=dt*speed;
+    const t=document.hidden||(!direct&&reduced.matches)?1:Math.min(1,elapsed/ms);
+    step(t);
+    if(t<1){id=requestAnimationFrame(tick);return}
+    document.removeEventListener('visibilitychange',finish);resolve();
+   }catch(error){document.removeEventListener('visibilitychange',finish);reject(error)}
+  }
+  function finish(){if(document.hidden){cancelAnimationFrame(id);tick(performance.now())}}
+  document.addEventListener('visibilitychange',finish);
+  tick(stamp);
+ });
+}
 async function ride(to){
- const from=at;at=to;
+ const from=at;at=to;window.diorama?.refresh();
  el('reserveGoal')?.classList.toggle('lower',to===0);
- kitten.attend(rooms.children[to].querySelector('.plate'),.55);
  if(from===to)return;
- car.style.transform=carY(to);
- foley('ride');
- const dy=Math.sign(to-from),pos=k=>'translateY('+(to*100+k*dy)+'%)';
- await playMotion(car,[{transform:carY(from),easing:'cubic-bezier(.36,.01,.32,1)'},{transform:pos(5.3),offset:.73,easing:'ease-in-out'},{transform:pos(-1.45),offset:.91},{transform:carY(to)}],326+Math.abs(to-from)*54,{easing:'linear'});
- foley('land');
+ kitten.track(car);foley('ride');
+ const ms=Math.abs(to-from)===1?270:295;
+ function place(y){visual.lift=y;car.style.transform=carY(y)}
+ if(reduced.matches||document.hidden){
+  if(window.diorama?.active&&!document.hidden)await clock(65,p=>place(from+(to-from)*p),false,true);
+  else{
+   if(!document.hidden)car.animate?.([{transform:carY(from)},{transform:carY(to)}],{duration:65,easing:'linear'});
+   place(to);
+  }
+ }else await clock(ms,t=>place(from+(to-from)*spring(t,.695,9.3)));
+ impact();foley('land');
+}
+function impact(){
+ if(reduced.matches)return;
+ visual.impact=performance.now();
+ playMotion(q('.platform',car),[{transform:'translateY(0)'},{transform:'translateY(17%)',offset:.19},{transform:'translateY(-8%)',offset:.48},{transform:'none'}],210);
+ playMotion(q('.inside',car),[{filter:'none'},{filter:'brightness(1.7)',offset:.27},{filter:'none'}],210);
+}
+function exchange(f,back){
+ if(document.hidden)return Promise.resolve();
+ const nodes=[q('i',parcel),...rooms.children[f].querySelectorAll('.place i')];
+ if(data().double)nodes.push(q('i',el('reserve')));
+ const length=nodes.length,rects=nodes.map(n=>n.getBoundingClientRect());
+ const moves=nodes.map((source,i)=>{
+  const j=(i+(back?length-1:1))%length,out=back?j===3:i===3;
+  const a=rects[i],b=rects[j],dx=b.left-a.left+(b.width-a.width)/2,dy=b.top-a.top+(b.height-a.height)/2;
+  const clone=source.cloneNode(true);clone.classList.add('flying','cargo');
+  clone.style.cssText='left:'+a.left+'px;top:'+a.top+'px;width:'+a.width+'px;height:'+a.height+'px;';
+  fx.appendChild(clone);if(out)kitten.track(clone);
+  source.style.visibility='hidden';
+  return {clone,dx,dy,out,ratio:b.width/Math.max(1,a.width),size:Math.min(a.width,b.width)};
+ });
+ const dispose=()=>{moves.forEach(({clone})=>clone.remove());visual.swap=null};
+ if(reduced.matches){
+  // One short straight displacement with no bounce or particles.
+  if(window.diorama?.active){
+   const sw=visual.swap={floor:f,back,phase:0,straight:0,arc:0,lean:0,compress:0,direct:true};
+   return clock(68,p=>{sw.arc=sw.straight=p},false,true).finally(dispose);
+  }
+  moves.forEach(({clone,dx,dy,ratio})=>{
+   const a=clone.animate?.([{transform:'none'},{transform:'translate('+dx+'px,'+dy+'px) scale('+ratio+')'}],{duration:68,easing:'linear'});
+   if(a)a.finished.catch(()=>{}).then(()=>clone.remove());else clone.remove();
+  });
+  return Promise.resolve()
+ }
+ const sw=visual.swap={floor:f,back,phase:0,straight:0,arc:0,lean:0,compress:0};
+ return clock(309,t=>{
+  const u=Math.min(1,t*1.11),a=t*t*(3-2*t);
+  sw.phase=t;sw.straight=spring(u,.79,9);sw.arc=a;
+  sw.lean=Math.sin(Math.PI*u)*(.4+.6*Math.sin(Math.PI*u))*(back?-1:1);
+  sw.compress=Math.sin(Math.max(0,t-.65)*Math.PI*5.7)*.078;
+  for(const {clone,dx,dy,out,ratio,size} of moves){
+   const progress=out?a:sw.straight,lift=out?4*a*(1-a)*.84:.04*Math.sin(u*Math.PI);
+   const roll=out?(back?13:-13)*4*a*(1-a):4.5*sw.lean;
+   const scale=(1+progress*(ratio-1))*(1-(out?.12:0)*lift);
+   clone.style.transform='translate3d('+dx*progress+'px,'+(dy*progress-size*lift)+'px,0) rotate('+roll+'deg) scale('+scale*(1+sw.compress)+','+scale*(1-sw.compress)+')';
+  }
+ }).finally(()=>{dispose();impact()})
 }
 function volley(btn){
  const rack=q('.rack',btn),plate=q('.plate',btn);
- city?.celebrate();kitten.act('win');
- dots(rack,18);dots(plate,5);
- playMotion(q('.beam',btn),[{transform:'translateX(-104%)',opacity:0},{opacity:1,offset:.21},{opacity:.95,offset:.64},{transform:'translateX(104%)',opacity:0}],685,{easing:'ease-in-out'});
+ visual.flash[Number(btn.dataset.floor)]=performance.now();
+ city?.celebrate();kitten.act('win');dots(rack,16);dots(plate,5);
+ playMotion(q('.beam',btn),[{transform:'translateX(-104%)',opacity:0},{opacity:1,offset:.21},{opacity:.95,offset:.64},{transform:'translateX(104%)',opacity:0}],685);
  playMotion(q('.ticket',btn),[{transform:'scale(.96)'},{transform:'scale(1.09)',offset:.36},{transform:'none'}],390);
  playMotion(rack,[{filter:'brightness(1)'},{filter:'brightness(1.52) saturate(1.12)',offset:.3},{filter:'brightness(1)'}],630);
 }
 async function keyFlight(){
  const key=q('.art',parcel);
  if(!key||reduced.matches||document.hidden){foley('key');return}
- kitten.track(key);dots(parcel,14);
- await playMotion(key,[{transform:'scale(1)'},{transform:'scale(1.34) rotate(8deg)',filter:'brightness(1.7) drop-shadow(0 0 15px #fff3a7)',offset:.54},{transform:'scale(1.23) rotate(-5deg)',filter:'drop-shadow(0 0 8px #ffcd52)'}],405);
- foley('key');
- const paw=plush.getBoundingClientRect(),a=key.getBoundingClientRect();
- const toX=paw.left+paw.width*.63,toY=paw.top+paw.height*.80;
- const x=a.left+a.width*.5,y=a.top+a.height*.5;
- const spark=key.cloneNode(true);spark.classList.add('flying');
- spark.style.cssText='left:'+a.left+'px;top:'+a.top+'px;width:'+a.width+'px;height:'+a.height+'px;filter:drop-shadow(0 0 8px #ffda61)';
- fx.appendChild(spark);key.style.visibility='hidden';kitten.track(spark);
- const arc=[],lift=Math.min(innerHeight*.23,Math.min(y,toY)*.68);
- for(let i=0;i<=24;i++){
-  const t=i/24,f=Math.sin(Math.PI*t),k=1.23*(1-t)+(.29*paw.width/a.width)*t+.47*f;
-  arc.push({transform:'translate3d('+((toX-x)*t)+'px,'+((toY-y)*t-f*lift)+'px,0) rotate('+(-5+360*t)+'deg) scale('+k+')'});
+ const a=key.getBoundingClientRect(),paw=plush.getBoundingClientRect();
+ const x=a.left+a.width/2,y=a.top+a.height/2,X=paw.left+.65*paw.width,Y=paw.top+.79*paw.height;
+ const mx=innerWidth*.5,my=innerHeight*.485,size=Math.min(innerWidth*.33,innerHeight*.24,216);
+ const spark=key.cloneNode(true),aura=document.createElement('div');
+ spark.classList.add('flying','flyingKey');aura.className='sunbeam';
+ spark.style.cssText='left:'+a.left+'px;top:'+a.top+'px;width:'+a.width+'px;height:'+a.height+'px';
+ fx.append(aura,spark);key.style.visibility='hidden';kitten.track(spark);dots(parcel,14);
+ const k=visual.prize={x,y,size:a.width,angle:0,opacity:1};
+ function set(x,y,w,angle,alpha=1){
+  Object.assign(k,{x,y,size:w,angle,opacity:alpha});
+  spark.style.opacity=alpha;
+  spark.style.transform='translate3d('+(x-a.left-a.width/2)+'px,'+(y-a.top-a.height/2)+'px,0) perspective(540px) rotateY('+angle+'rad) scale('+w/a.width+')';
  }
- await playMotion(spark,arc,680,{easing:'cubic-bezier(.35,.03,.3,1)',fill:'forwards'});
- kitten.act('win');dots(spark,15);
- await playMotion(spark,[{opacity:1},{opacity:0}],160);
- spark.remove();
+ try{
+  await clock(365,t=>{
+   const p=spring(t,.78,8);set(x+(mx-x)*p,y+(my-y)*p,a.width+(size-a.width)*p,0);aura.style.opacity=Math.min(1,t*1.8);
+  },false);
+  foley('key');dots(spark,16);
+  await clock(550,t=>set(mx,my,size*(1+.11*Math.sin(t*Math.PI)),2*Math.PI*spring(t,.82,7.4)),false);
+  await clock(470,t=>{
+   const p=t*t*(3-2*t),f=4*p*(1-p);
+   set(mx+(X-mx)*p,my+(Y-my)*p-Math.min(my,Y)*.58*f,size*(1-.79*p),Math.PI*2+.38*f,Math.min(1,(1-t)*7));
+   aura.style.opacity=(1-p);
+  },false);
+  kitten.act('win');dots(plush,13);
+ }finally{spark.remove();aura.remove();visual.prize=null}
+}
+function wrongOrder(f){
+ const goal=row(data().goal,f),have=row(state,f);
+ if(have===goal||[...goal].sort().join('')!==[...have].sort().join(''))return;
+ const slot=[...goal].findIndex((a,i)=>have[i]!==a),btn=rooms.children[f],node=btn.querySelectorAll('.recipe>span')[slot];
+ if(!node)return;
+ node.classList.add('explain');
+ guide('Посмотри на '+(slot+1)+'-е место слева. Там нужно поставить '+({A:'растение',B:'пластинку',C:'круассан'})[goal[slot]]+'.');
+ waveStart=performance.now();kitten.act('reach',node);
+}
+function unlockDoor(btn){
+ if(reduced.matches||document.hidden)return;
+ const shade=document.createElement('span');shade.className='opening';
+ const opening=visual.opening={floor:Number(btn.dataset.floor),t:0};
+ shade.innerHTML='<i></i><i></i><b class="latch"></b>';
+ q('.rack',btn).appendChild(shade);
+ foley('land');note(880,.04,.12,.021);
+ clock(530,t=>{
+   opening.t=t;
+   const p=spring(Math.max(0,(t-.12)/.88),.9,6.6);
+   shade.children[0].style.transform='perspective(380px) rotateY('+94*p+'deg)';
+   shade.children[1].style.transform='perspective(380px) rotateY('+-94*p+'deg)';
+   shade.lastElementChild.style.transform='translateY('+t*t*550+'%) rotate('+(22*Math.sin(t*5))+'deg)';
+   shade.lastElementChild.style.opacity=Math.max(0,1-t*1.42);
+ },false).finally(()=>{shade.remove();if(visual.opening===opening)visual.opening=null})
 }
 
-function flight(source,target,loft,delay,duration){
- const a=source.getBoundingClientRect(),b=target.getBoundingClientRect();
- const clone=source.cloneNode(true);clone.classList.add('flying');
- const x=a.left+a.width/2,y=a.top+a.height/2,dx=b.left+b.width/2-x,dy=b.top+b.height/2-y;
- const scale=b.width/Math.max(1,a.width);
- clone.style.cssText='left:'+a.left+'px;top:'+a.top+'px;width:'+a.width+'px;height:'+a.height+'px;';
- fx.appendChild(clone);if(loft>.5)kitten.track(clone);source.style.visibility='hidden';
- const route=[];
- for(let k=0;k<=16;k++){
-   const t=k/16,s=Math.sin(Math.PI*t),l=(1-t+scale*t)*(1+s*(loft>.5?-.14:.035));
-   route.push({transform:'translate3d('+(t*dx)+'px,'+(t*dy-Math.min(a.width,b.width)*loft*s)+'px,0) scale('+l+') rotate('+(s*(loft>.5?-12:5))+'deg)'});
- }
- return playMotion(clone,route,duration,{delay,easing:'cubic-bezier(.32,.05,.22,.97)',fill:'both'}).then(()=>clone);
-}
-function exchange(f,back){
- if(reduced.matches||document.hidden)return Promise.resolve();
- const nodes=[q('i',parcel),...rooms.children[f].querySelectorAll('.place i')];
- if(data().double)nodes.push(q('i',el('reserve')));
- const length=nodes.length;
- playMotion(q('.platform',car),[{transform:'none'},{transform:'translateY(14%)',offset:.19},{transform:'translateY(-13%)',offset:.36},{transform:'translateY(4%)',offset:.76},{transform:'none'}],220);
- playMotion(q('.inside',car),[{filter:'none'},{filter:'brightness(1.85)',offset:.24},{filter:'none'}],278);
- return Promise.all(nodes.map((a,i)=>{
-  const j=(i+(back?length-1:1))%length,out=back?j===3:i===3;
-  return flight(a,nodes[j],out?1.06:.13,out?16:0,out?414:385);
- })).then(clones=>clones.forEach(el=>el.remove()));
-}
 
 let lastPat=0;
 function pat(){
@@ -1265,9 +1398,16 @@ function paint(){
   }
   q('.shutter',btn).innerHTML=locked?'<span class="latch"></span><strong>Собери '+(3-d.lock.by)+'-й этаж</strong>':'';
   drawTarget(q('.ticket',btn),r,g);
-  if(urgent)q('.ticket',btn).insertAdjacentHTML('beforeend','<span class="deadline">'+'<svg class="icon" viewBox="0 0 24 24"><path d="M5 3h14M5 21h14M7 3v5l5 4 5-4V3M7 21v-5l5-4 5 4v5"/></svg>'+Math.max(0,d.fragile.limit-history.length)+'</span>');
+  if(urgent)btn.style.setProperty('--sand',Math.max(0,1-history.length/d.fragile.limit));
+  if(urgent)q('.ticket',btn).insertAdjacentHTML('beforeend','<span class="deadline"><i class="sand"></i>'+'<svg class="icon" viewBox="0 0 24 24"><path d="M5 3h14M5 21h14M7 3v5l5 4 5-4V3M7 21v-5l5-4 5 4v5"/></svg>'+Math.max(0,d.fragile.limit-history.length)+'</span>');
  }
- guide(coach());updateNav();
+ visual.state=state;visual.lift=at;visual.double=!!d.double;
+ visual.locked=flags.open?-1:d.lock.floor;
+ visual.urgent=flags.delivered?-1:d.fragile.floor;
+ visual.sand=flags.delivered?0:Math.max(0,1-history.length/d.fragile.limit);
+ visual.done=[0,1,2].map(f=>row(state,f)===row(d.goal,f));
+ window.diorama?.refresh();
+ highlightQueue();guide(coach());updateNav();
  el('undo').disabled=!history;el('restart').disabled=!history&&cue<0;el('hint').disabled=state===d.goal||flags.failed;
  el('undo').classList.toggle('needUndo',undoHint||flags.failed);
 }
@@ -1276,7 +1416,8 @@ function bringHome(){
 }
 function begin(n,restore=false,day=null){
  if(!validIndex(n))return;
- bringHome();level=n;runDay=day;pending=null;busy=false;cue=-1;undoHint=false;
+ visual.opening=null;visual.swap=null;visual.prize=null;visual.flash.fill(-1e4);visual.impact=waveStart=-1e4;
+ bringHome();level=n;runDay=day;pending.length=0;busy=false;cue=-1;undoHint=false;
  reward=0;earned='';
  const checkpoint=day===null?story:daySave;
  history=restore&&typeof checkpoint.history==='string'?checkpoint.history:'';
@@ -1295,16 +1436,27 @@ function begin(n,restore=false,day=null){
  if(flags.failed)missed();
 }
 
+function highlightQueue(){
+ [...rooms.children].forEach((btn,f)=>btn.classList.toggle('queued',pending.some(tap=>!tap.back&&tap.f===f)));
+}
+function drain(){
+ while(!busy&&pending.length&&!dialog.open&&state!==data().goal){
+  const next=pending.shift();
+  request(next.f,next.back);
+ }
+ if(dialog.open||state===data().goal)pending.length=0;
+ highlightQueue();
+}
 function request(f,back=false){
  if(dialog.open||state===data().goal)return;
- if(busy){if(!pending)pending={f,back};return}
+ if(busy){pending.push({f,back});highlightQueue();return}
  const day=runDay;
  if(newDay()&&day!==null){showDaily();return}
  if(back&&!history)return;
  if(!back&&flags.failed){missed();return}
  if(!back&&!flags.open&&data().lock.floor===f){
   guide('Сначала собери '+(3-data().lock.by)+'-й этаж. Тогда замок откроется.');
-  note(181,0,.14,.025);
+  visual.rattle=performance.now();note(181,0,.14,.025);
   playMotion(q('.latch',rooms.children[f]),[{transform:'rotate(0)'},{transform:'rotate(-16deg)'},{transform:'rotate(13deg)'},{transform:'none'}],275);
   return;
  }
@@ -1321,7 +1473,7 @@ async function change(f,back){
    await ride(f);
    foley('pass');kitten.act('reach',back?parcel:j.querySelector('.place'));
    await exchange(f,back);
-   if(runDay!==null&&runDay!==today()){pending=null;busy=false;newDay();showDaily();return}
+   if(runDay!==null&&runDay!==today()){pending.length=0;busy=false;newDay();showDaily();return}
    flags=next;state=flags.state;history=updated;
    if(back){paint();await ride(flags.at)}
    const hit=!back&&row(state,f)===row(data().goal,f)&&row(before,f)!==row(state,f);
@@ -1332,18 +1484,19 @@ async function change(f,back){
    }else if(!back&&!flags.failed)foley('success');
    if(wasLocked&&flags.open){
     const unlatched=rooms.children[data().lock.floor];
-    dots(q('.plate',unlatched),11);
+    unlockDoor(unlatched);dots(q('.plate',unlatched),11);
     playMotion(q('.rack',unlatched),[{filter:'brightness(.5)'},{filter:'brightness(1.33)'},{filter:'none'}],490);
     guide('Открыт '+(3-data().lock.floor)+'-й этаж! Замок уже не закроется.');
    }
-   if(flags.failed){pending=null;missed();return}
-   if(state===data().goal){pending=null;await keyFlight();victory();return}
+   if(!hit&&!back&&!flags.failed&&state!==data().goal)wrongOrder(f);
+   if(flags.failed){pending.length=0;missed();return}
+   if(state===data().goal){pending.length=0;await keyFlight();victory();return}
  }catch(err){
    console.error(err);fx.replaceChildren();paint();
    if(state===data().goal)victory();
  }finally{
   busy=false;
-  if(pending&&!dialog.open){const next=pending;pending=null;request(next.f,next.back)}
+  drain();
  }
 }
 el('undo').onclick=()=>request(0,true);
@@ -1439,11 +1592,13 @@ function terraceArt(){
  return {defs,prizes,repeat};
 }
 function openTerrace(){
+ const tour=screen==='victory'&&level===0&&runDay===null&&reward===1&&!meta.built[0]&&keys()>0;
+ const skies=['Лунная ночь','Тёплый закат','Тихий снегопад','Северное сияние'];
  const costs=prices,trophies=gifts;
  const shelves=[
   ['Лежанка','Мягкая подушка','Плетёная корзинка','Вязаный плед'],
   ['Телескоп','Подзорная труба','Латунная оправа','Звёздный искатель'],
-  ['Гирлянда','Золотые огоньки','Прилетят синицы','В гости придёт Дымок']
+  ['Гирлянда','Золотые огоньки','Прилетит синица','В гости придёт Дымок']
  ];
  const coin=n=>n+' '+word(n,'ключ','ключа','ключей');
  const group=(i,k,content)=>'<g data-part="'+i+'-'+k+'">'+content+'</g>';
@@ -1519,7 +1674,7 @@ function openTerrace(){
   });
  }
  const lights=group(2,1,strand(-55,-27,455,139,11)+strand(580,-42,473,114,10))
-  +group(2,2,`<use href="#ter-bird" transform="translate(101 155) scale(.9)"/><use href="#ter-bird" transform="translate(951 196) scale(-.91 .91)"/>`)
+  +group(2,2,`<use href="#ter-bird" transform="translate(101 155) scale(.9)"/>`)
   +group(2,3,`<g transform="translate(253 410) rotate(-7)">
    <ellipse rx="98" ry="21" opacity=".59" fill="url(#ter-shade)"/>
    <path d="M-59 -4Q-56 -87 0 -81Q65 -87 57 -4Z" fill="url(#ter-fur)" stroke="#372443" stroke-width="3"/>
@@ -1552,17 +1707,70 @@ function openTerrace(){
   '<path d="M28 87L53 44L73 88M54 51V90" fill="none" stroke="#ffc679" stroke-width="7"/><g transform="translate(51 40) rotate(-29)"><rect x="-47" y="-9" width="43" height="18" rx="4" fill="url(#ter-brass)"/><path d="M-24 -12L36 -19V19L-24 12Z" stroke="#ffcc5e" stroke-width="3" fill="url(#ter-teal)"/><rect x="22" y="-23" width="15" height="46" rx="5" fill="url(#ter-brass)"/></g><use href="#ter-jewel" x="52" y="50"/>',
   '<path d="M-5 5Q50 81 110 0" fill="none" stroke="#ffd579" stroke-width="4"/><use href="#ter-lamp" transform="translate(20 44) scale(1.38)"/><use href="#ter-lamp" transform="translate(50 63) scale(1.75)"/><use href="#ter-lamp" transform="translate(80 44) scale(1.38)"/>'
  ];
+ const butterfly='<g stroke="#582049" stroke-width="1.5" stroke-linejoin="round">'+[-1,1].map(side=>'<g transform="scale('+side+' 1)"><g class="ter-fan"><path d="M0 -4Q21 -33 29 -21T17 -1Q30 11 15 14Q6 16 0 3Z" fill="url(#ter-silk)"/><path d="M4 -2Q25 -27 25 -15T4 -2M6 3Q19 -1 18 5T6 3Z" fill="#ffefbc" stroke="none"/><circle cx="18" cy="-13" r="3.3" fill="url(#ter-glass)"/></g><path d="M0 -7Q4 -17 10 -15" fill="none"/></g>').join('')+'<ellipse rx="2.7" ry="12" fill="url(#ter-brass)"/></g>';
+ const roofExtras='<g class="ter-blizzard" aria-hidden="true">'+repeat(48,i=>'<circle style="animation-delay:-'+((i*3.23)%7)+'s" fill="#eaffff" opacity="'+(.43+(i%6)/10)+'" r="'+(2+i%4)+'" cx="'+((i*313)%1000)+'" cy="'+((i*211)%535)+'"/>')+
+ '</g><g class="ter-snowcap" fill="#f3f6ff" stroke="#bfd3f7" stroke-width="2"><path d="M-9 443Q18 436 31 444Q59 432 107 441T155 438Q185 438 174 457L165 456Q160 487 151 457L144 454Q143 477 135 454H-10Z"/><path d="M851 438Q869 425 895 434T949 436H1007V455H909Q892 482 890 454Q882 459 877 450T851 451Z"/></g>'+
+ '<g class="ter-friend ter-bird2" data-visitor="8"><g transform="translate(951 196) scale(-.91 .91)"><circle cy="-33" r="52" fill="transparent"/><use href="#ter-bird"/></g></g>'+
+ '<g class="ter-friend ter-moth" data-visitor="16"><g transform="translate(194 98) rotate(-17) scale(1.46)"><circle r="35" fill="transparent"/><circle r="33" fill="url(#ter-halo)"/>'+butterfly+'</g></g>';
+ const badges=[
+ '<path d="M10 1A9 9 0 1 0 22 17A12 12 0 0 1 10 1Z" fill="#fff4b4"/><path d="M29 5l1 5 5 1-5 1-1 5-1-5-5-1 5-1Z" fill="white"/>',
+ '<circle cx="14" cy="12" r="11" fill="#fff0b0"/><path d="M0 16h31M8 21h25" stroke="#ffe0a2" stroke-width="2"/>',
+ '<g fill="none" stroke="#effcff" stroke-linecap="round" stroke-width="2.4">'+repeat(6,i=>'<path transform="rotate('+(i*60)+' 13 13)" d="M13 13V0M9 4L13 7L17 4"/>')+'</g>',
+ '<path d="M-2 14Q6 -8 19 6T42 0M-2 23Q7 0 19 13T39 14" stroke="#83ffda" fill="none" stroke-width="3"/>'];
+ const landscape=i=>'<svg class="ter-sky-art" viewBox="0 0 145 68" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g transform="translate(48 7)">'+badges[i]+'</g><path d="M-8 43L20 26L45 40L62 30L80 41L105 18L150 39V75H-8Z" fill="#23204f" opacity=".58"/><path d="M-9 46L10 34L31 46L44 36L55 43H68L83 37H89V30H96V33L106 39L123 28L151 42V72H-9Z" fill="#181535"/><path d="M9 44h3M21 45h2M44 42h2M92 37h2M120 39h3M125 39h3" stroke="#ffd28b" stroke-width="3"/></svg>';
+ const skiesHTML=skies.map((label,i)=>'<button type="button" class="ter-sky" data-sky="'+i+'">'+landscape(i)+'<span class="sky-title">'+label+'</span><span class="sky-price"></span></button>').join('');
+ const visitors=['Вторая синица','Ночной мотылёк'];
+ const guestDetails=['Споёт на парапете','Кружит у огонька'];
+ const visitorsHTML=visitors.map((label,i)=>'<button type="button" class="ter-visitor" data-guest="'+(8<<i)+'"><svg class="ter-token" viewBox="0 0 100 100" aria-hidden="true">'+(i?'<g transform="translate(50 56) scale(1.32)">'+butterfly+'</g>':'<use href="#ter-bird" transform="translate(55 82)"/>')+'</svg><span class="ter-descr"><span class="ter-label">'+label+'</span><span class="ter-next">'+guestDetails[i]+'</span></span><span class="ter-price"></span></button>').join('');
+ const tabs=['Уют','Небо','Гости'].map((title,i)=>'<button type="button" id="roof-tab-'+i+'" aria-controls="roof-pane-'+i+'" aria-selected="'+(!i)+'" role="tab" tabindex="'+(i?-1:0)+'">'+title+'</button>').join('');
  const shop=shelves.map(([label],i)=>`<button class="ter-buy" type="button" data-buy="${i}"><svg class="ter-token" viewBox="0 0 100 100" aria-hidden="true">${icons[i]}</svg><span class="ter-descr"><span class="ter-label">${label}<span class="ter-pips" aria-hidden="true"><i></i><i></i><i></i></span></span><span class="ter-next"></span></span><span class="ter-price"></span></button>`).join('');
  const award=prizes.filter((_,i)=>meta.longest>=trophies[i][0]).join('');
  modal('terrace',`<div class="ter-heading"><span class="ter-balance"></span><h2 id="modalTitle">Крыша Плюша</h2></div>
  <div class="ter-body"><div class="ter-scenery">
- <div class="ter-roof" role="img"><svg viewBox="0 0 1000 562" aria-hidden="true">${defs}${award}${bed}${telescope}${lights}</svg></div>
+ <div class="ter-roof" role="img"><svg viewBox="0 0 1000 562" aria-hidden="true">${defs}${award}${bed}${telescope}${lights}${roofExtras}</svg></div>
  <p class="ter-reward"></p></div>
- <div class="ter-workshop"><div class="ter-shop">${shop}</div><div class="ter-note" role="status" aria-live="polite"></div></div></div>`);
+ <div class="ter-workshop">
+ <div role="tablist" aria-label="На крыше" class="ter-tabs" ${tour?'hidden':''}>${tabs}</div>
+ <div role="tabpanel" class="ter-shop" id="roof-pane-0" aria-labelledby="roof-tab-0">${shop}</div>
+ <div role="tabpanel" class="ter-skies" id="roof-pane-1" aria-labelledby="roof-tab-1" hidden>${skiesHTML}</div>
+ <div role="tabpanel" class="ter-shop ter-friends" id="roof-pane-2" aria-labelledby="roof-tab-2" hidden>${visitorsHTML}</div>
+ <div class="ter-note" role="status" aria-live="polite"></div>
+ <div class="ter-continue" hidden><button type="button" class="control gold"></button></div>
+ </div></div>`);
  const scene=q('.ter-roof',dialog),balance=q('.ter-balance',dialog),noteEl=q('.ter-note',dialog);
  const buttons=Array.from(dialog.querySelectorAll('.ter-buy'));
  const next=trophies.find(([d])=>meta.longest<d);
  q('.ter-reward',dialog).textContent=next?'✦  За серию в '+next[0]+' дней — «'+next[1]+'»':'✦  Все три украшения за серии собраны!';
+ const tabButtons=Array.from(dialog.querySelectorAll('.ter-tabs button'));
+ const panes=Array.from(dialog.querySelectorAll('.ter-workshop [role=tabpanel]'));
+ const skyButtons=Array.from(dialog.querySelectorAll('.ter-sky')),guestButtons=Array.from(dialog.querySelectorAll('.ter-visitor'));
+ const sub=q('.ter-reward',dialog),cont=q('.ter-continue',dialog);
+ let selected=0;
+ function prompt(){
+  if(tour)return meta.built[0]?'Плюш довольно мурчит.':'Купи лежанку за первый ключ.';
+  if(selected===1)return (meta.extras&7)===7?'Меняй небо, когда захочешь.':'Открытое небо можно выбирать бесплатно.';
+  if(selected===2)return 'Пригласи гостя. Нажми на него, чтобы поиграть.';
+  if(meta.built.every(n=>n===3))return 'Всё готово! Загляни во вкладки «Небо» и «Гости».';
+  return buttons.some(b=>b.dataset.state==='available')?'Нажми на цену, чтобы купить улучшение.':'За первую победу на каждом уровне даётся ключ.';
+ }
+ function changeTab(i){
+  if(tour||i<0||i>2)return;
+  selected=i;
+  tabButtons.forEach((b,j)=>{
+   b.tabIndex=i===j?0:-1;
+   b.setAttribute('aria-selected',String(i===j));panes[j].hidden=i!==j;
+  });
+  noteEl.textContent=prompt();
+  tabButtons[i].focus({preventScroll:true});
+  window.diorama?.roof?.(scene,meta);
+ }
+ tabButtons.forEach((b,i)=>{
+  b.onclick=()=>changeTab(i);
+  b.onkeydown=e=>{
+   const n={ArrowRight:(i+1)%3,ArrowLeft:(i+2)%3,Home:0,End:2}[e.key];
+   if(n!==undefined){e.preventDefault();changeTab(n)}
+  };
+ });
  function refresh(){
   const cash=keys(),installed=[];
   balance.innerHTML=art('K')+' '+cash;balance.setAttribute('aria-label','В наличии '+coin(cash));
@@ -1578,12 +1786,81 @@ function openTerrace(){
    b.querySelectorAll('.ter-pips i').forEach((p,k)=>p.classList.toggle('ter-on',k<tier));
   });
   const prizesWon=trophies.filter(([d])=>meta.longest>=d).map(t=>t[1]);
-  scene.setAttribute('aria-label',['Плюш с золотым ключом на крыше',...installed,...prizesWon].join('. '));
-  noteEl.textContent=meta.built.every(n=>n===3)?'Плюш зовёт друзей на новоселье!':buttons.some(b=>b.dataset.state==='available')?'Нажми на цену, чтобы купить улучшение.':'За первую победу на каждом уровне даётся ключ.';
+  scene.dataset.weather=String(meta.sky);
+  skyButtons.forEach((b,i)=>{
+   const owns=!i||!!(meta.extras&(1<<(i-1))), active=i===meta.sky,price=extraPrices[i-1];
+   b.dataset.state=active?'active':owns?'owned':price>cash?'wait':'available';
+   b.setAttribute('aria-pressed',String(active));
+   b.setAttribute('aria-label',skies[i]+'. '+(active?'Установлено':owns?'Выбрать бесплатно':'Купить за '+coin(price)));
+   q('.sky-price',b).innerHTML=active?icon('check'):owns?'Выбрать':price+art('K');
+  });
+  guestButtons.forEach((b,i)=>{
+   const bit=8<<i,owns=!!(meta.extras&bit),price=extraPrices[i+3];
+   b.dataset.state=owns?'owned':price>cash?'wait':'available';
+   b.setAttribute('aria-label',visitors[i]+'. '+(owns?'Позвать':'Пригласить за '+coin(price)));
+   q('.ter-price',b).innerHTML=owns?'Позвать':price+art('K');
+   q('[data-visitor="'+bit+'"]',scene).style.display=owns?'':'none';
+   if(owns)installed.push(visitors[i]);
+  });
+  scene.setAttribute('aria-label',['Крыша Плюша',skies[meta.sky],...installed,...prizesWon].join('. '));
+  if(tour){
+   const bought=!!meta.built[0],target=firstUnfinished();
+   sub.textContent=bought?'Лежанка на месте!':'«Обустроим мой уголок?»';
+   dialog.dataset.tour=bought?'thanks':'bed';
+   panes[0].hidden=bought;
+   cont.hidden=!bought;
+   const go=q('button',cont);
+   go.textContent=target>=0?'Уровень '+(target+1)+' →':'Готово';
+   if(target>=0)go.dataset.level=String(target);else go.dataset.do='close';
+  }else delete dialog.dataset.tour;
+  noteEl.textContent=prompt();
+  window.diorama?.roof?.(scene,meta);
  }
+ function claim(i){
+  if(tour||!Number.isInteger(i)||i<0||i>=extraPrices.length)return false;
+  const bit=1<<i;
+  if(meta.extras&bit)return true;
+  const diff=extraPrices[i]-keys();
+  if(diff>0){
+   noteEl.textContent='Не хватает ключей. Собери ещё '+coin(diff)+'.';
+   playMotion(balance,[{transform:'scale(1)'},{transform:'scale(1.13)'},{transform:'scale(1)'}],240);return false;
+  }
+  meta.extras|=bit;foley('key');return true;
+ }
+ function welcome(bit){
+  if(!(meta.extras&bit))return;
+  const bird=bit===8;
+  noteEl.textContent=bird?'Синица отвечает тебе песней.':'Мотылёк танцует у фонаря.';
+  if(bird){note(1046,0,.15,.022);note(1568,.105,.15,.016);note(1174,.22,.2,.018)}
+  else{note(659,0,.23,.023);note(880,.16,.29,.02)}
+  window.diorama?.guest?.(bit);
+  if(reduced.matches)return;
+  const actor=q('[data-visitor="'+bit+'"]',scene);
+  actor.getAnimations?.().forEach(a=>a.cancel());
+  const frames=Array.from({length:36},(_,k)=>{
+   const t=k/35;
+   const x=bird?-5*Math.sin(Math.PI*t):-4.4*Math.sin(2*Math.PI*t);
+   const y=bird?-14*Math.abs(Math.sin(2*Math.PI*t))*(1-t):-9*Math.sin(Math.PI*t);
+   return {transform:'translate('+x+'%, '+y+'%)'};
+  });
+  playMotion(actor,frames,bird?700:1160,{easing:'linear'});
+ }
+ skyButtons.forEach((b,i)=>b.onclick=()=>{
+  if(tour||i===meta.sky)return;
+  if(i&&!claim(i-1))return;
+  meta.sky=i;save();updateNav();refresh();
+  noteEl.textContent=['Луна снова над домом.','Солнце садится за крышами.','Тише… Падает снег.','Смотри, как светится небо!'][i];
+ });
+ guestButtons.forEach((b,i)=>b.onclick=()=>{
+  const bit=8<<i;
+  if(meta.extras&bit){welcome(bit);return}
+  if(!claim(i+3))return;
+  save();updateNav();refresh();noteEl.textContent=i?'К фонарю прилетел мотылёк.':'Синица уже на крыше!';
+ });
+ scene.querySelectorAll('[data-visitor]').forEach(a=>a.addEventListener('click',()=>welcome(+a.dataset.visitor)));
  buttons.forEach((b,i)=>b.onclick=()=>{
   const tier=meta.built[i];
-  if(tier>=3)return;
+  if(tier>=3||tour&&(i!==0||tier!==0))return;
   if(!spend(i)){
    noteEl.textContent='Не хватает ключей. Собери ещё '+coin(Math.max(0,costs[tier]-keys()))+'.';
    playMotion(balance,[{transform:'scale(1)'},{transform:'scale(1.15)'},{transform:'scale(1)'}],310);
@@ -1592,13 +1869,18 @@ function openTerrace(){
   refresh();
   noteEl.textContent=meta.built.every(n=>n===3)?'Крыша готова! Плюш зовёт друзей на новоселье.':[[
    'Теперь у Плюша есть мягкая подушка.','Плюш устроился в плетёной корзинке.','Теперь и в прохладу лапкам тепло!'
-  ],['Плюш готов наблюдать за звёздами.','Новая оправа блестит при свете луны.','Плюш нашёл созвездие Льва!'],['Вечером зажглись новые огоньки.','На огонёк прилетели синицы!','Котёнок Дымок теперь живёт на крыше!']][i][tier];
+  ],['Плюш готов наблюдать за звёздами.','Новая оправа блестит при свете луны.','Плюш нашёл созвездие Льва!'],['Вечером зажглись новые огоньки.','На огонёк прилетела синица!','Котёнок Дымок теперь живёт на крыше!']][i][tier];
   const added=q('[data-part="'+i+'-'+(tier+1)+'"]',scene);
   playMotion(added,[{opacity:0,transform:'translateY(12px)'},{opacity:1,transform:'translateY(-3px)',offset:.72},{opacity:1,transform:'translateY(0px)'}],550);
 
+  if(tour){
+   noteEl.textContent='«Вот теперь можно и вздремнуть!»';
+   q('button',cont).focus({preventScroll:true});
+  }
   if(b.disabled)(buttons.find(item=>!item.disabled)||q('.close',dialog))?.focus({preventScroll:true});
  });
  refresh();
+ if(tour)buttons[0].focus({preventScroll:true});
 }
 
 
@@ -1648,9 +1930,10 @@ function victory(){
  const title=day?'Рейс дня выполнен!':final?'Мы на крыше!':v===3?'Идеальная доставка!':'Все заказы на месте!';
  const sub=day?'Рейс дня · '+streak()+' '+word(streak(),'день','дня','дней')+' подряд':'Уровень '+(level+1)+' · '+data().name;
  const record=day?daySave.best:best[level];
- const message=earned?'На крыше ждёт «'+earned+'»!':final?'Все '+levels.length+' уровней пройдены!':reward?'Новый ключ для крыши Плюша!':v===3?'Самый короткий путь!':'Сэкономь '+moves(count-data().par)+' для трёх звёзд.';
- const action=day?'<button class="control gold" data-main data-do="story">К игре</button>':final?'<button class="control gold" data-main data-do="roof">На крышу!</button>':'<button class="control gold" data-main data-level="'+target+'">Уровень '+(target+1)+'</button>';
- modal(final?'finale':'victory','<div class="winArt"><div class="rays"></div><div id="perch"></div><div class="prizeKey">'+art('K')+'</div><div class="rating" role="img" aria-label="'+v+' из 3 звёзд">'+badge(v)+'</div></div><div class="sheet"><div class="smallTitle">'+sub+'</div><h2 id="modalTitle">'+title+'</h2><div class="shortResult">'+moves(count)+' · '+(final?totalStars()+' из '+levels.length*3+' звёзд':'Цель '+data().par+' · Рекорд '+record)+'</div><p class="reward">'+(reward?art('K')+'<b>+1</b> ':'')+message+'</p><div class="buttons"><button class="control" data-do="again">Ещё раз</button>'+action+'</div><div class="footLinks"><button class="link" data-do="levels">'+icon('grid')+'Уровни</button>'+(final?'':'<button class="link" data-do="roof">На крышу '+art('K')+keys()+'</button>')+'</div></div>',false);
+ const opening=!day&&!final&&level===0&&reward===1&&!meta.built[0]&&keys()>0;
+ const message=opening?'«Купим мне лежанку на крышу?»':earned?'На крыше ждёт «'+earned+'»!':final?'Все '+levels.length+' уровней пройдены!':reward?'Новый ключ для крыши Плюша!':v===3?'Самый короткий путь!':'Сэкономь '+moves(count-data().par)+' для трёх звёзд.';
+ const action=opening?'<button class="control gold first-glow" data-main data-do="roof">На крышу!</button>':day?'<button class="control gold" data-main data-do="story">К игре</button>':final?'<button class="control gold" data-main data-do="roof">На крышу!</button>':'<button class="control gold" data-main data-level="'+target+'">Уровень '+(target+1)+'</button>';
+ modal(final?'finale':'victory','<div class="winArt"><div class="rays"></div><div id="perch"></div><div class="prizeKey">'+art('K')+'</div><div class="rating" role="img" aria-label="'+v+' из 3 звёзд">'+badge(v)+'</div></div><div class="sheet"><div class="smallTitle">'+sub+'</div><h2 id="modalTitle">'+title+'</h2><div class="shortResult">'+moves(count)+' · '+(final?totalStars()+' из '+levels.length*3+' звёзд':'Цель '+data().par+' · Рекорд '+record)+'</div><p class="reward">'+(reward?art('K')+'<b>+1</b> ':'')+message+'</p><div class="buttons"><button class="control" data-do="again">Ещё раз</button>'+action+'</div><div class="footLinks"><button class="link" data-do="levels">'+icon('grid')+'Уровни</button>'+(opening?'<button class="link" data-level="'+target+'">Уровень '+(target+1)+' →</button>':final?'':'<button class="link" data-do="roof">На крышу '+art('K')+keys()+'</button>')+'</div></div>',false);
  el('perch').appendChild(plush);kitten.act('win');kitten.wake();
  dialog.querySelectorAll('.rating i').forEach((a,i)=>{
   playMotion(a,[{transform:'translateY(22%) scale(.12)',opacity:0},{transform:'scale(1.2)',opacity:1,offset:.72},{transform:'none'}],350,{delay:110+i*128,fill:'backwards'})
@@ -1688,7 +1971,239 @@ document.addEventListener('keydown',e=>{
  const action={KeyZ:'undo',KeyH:'hint',KeyR:'restart',KeyM:'sound',KeyL:'levels',Slash:'help'}[e.code];
  if(action){e.preventDefault();el(action).click()}
 });
+
+// RK2 is a portable snapshot. Its checksum detects copying errors, not ownership.
+(()=>{
+ const prefix='RK2-', maxCode=40000;
+ const snapshot=()=>({
+  level,best:[...best],history:story.history||'',hints:int(story.hints),sound,
+  meta:{...meta,built:[...meta.built]},daySave:{...daySave},playingDay:runDay
+ });
+ const check=ok=>{if(!ok)throw new Error('Invalid save')};
+ function checksum(bytes){
+  let x=0xffffffff;
+  for(const b of bytes){
+   x^=b;
+   for(let j=0;j<8;j++)x=(x>>>1)^((x&1)?0xedb88320:0);
+  }
+  return (x^0xffffffff)>>>0;
+ }
+ function pack(s){
+  const bytes=[],m=s.meta,d=s.daySave;
+  function put(n){
+   check(Number.isSafeInteger(n)&&n>=0);
+   while(n>=128){bytes.push(128+(n%128));n=Math.floor(n/128)}
+   bytes.push(n);
+  }
+  // Five three-way floor choices fit into one byte, including undo history.
+  function path(h){
+   check(typeof h==='string'&&h.length<=65535&&/^[012]*$/.test(h));
+   put(h.length);
+   for(let i=0;i<h.length;i+=5)bytes.push(parseInt(h.slice(i,i+5),3));
+  }
+  const [a,b,c]=m.built;
+  bytes.push(s.level,a|(b<<2)|(c<<4)|(s.sound?64:0)|(s.playingDay===null?0:128),m.extras|(m.sky<<5));
+  for(const n of [d.day,m.dailyCount,m.last,m.streak,m.longest,s.hints,d.hints,d.best||0])put(n);
+  // Sparse records. A score of zero extra turns is still a completed level.
+  for(let i=0;i<s.best.length;i+=8){
+   const slice=s.best.slice(i,i+8);
+   bytes.push(slice.reduce((bits,n,j)=>n?bits|(1<<j):bits,0));
+   slice.forEach((n,j)=>{if(n)put(n-levels[i+j].par)});
+  }
+  path(s.history);path(d.history);
+  const crc=checksum(bytes);
+  for(let k=0;k<4;k++)bytes.push((crc>>>(k*8))&255);
+  return prefix+btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+ }
+ function unpack(code){
+  code=code.replace(/\s/g,'');
+  check(code.length<=maxCode&&/^RK2-[A-Za-z0-9_-]+$/.test(code));
+  const raw=atob(code.slice(prefix.length).replace(/-/g,'+').replace(/_/g,'/'));
+  const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0)),end=bytes.length-4;
+  check(end>0&&checksum(bytes.subarray(0,end))===new DataView(bytes.buffer).getUint32(end,true));
+  let cursor=0;
+  function byte(){check(cursor<end);return bytes[cursor++]}
+  function get(){
+   let n=0,factor=1;
+   while(true){
+    const b=byte();n+=(b%128)*factor;
+    check(Number.isSafeInteger(n));
+    if(b<128)return n;
+    factor*=128;check(Number.isSafeInteger(factor));
+   }
+  }
+  function path(){
+   const n=get();check(n<=65535);
+   let h='';
+   for(let i=0;i<n;i+=5){
+    const k=Math.min(n-i,5),v=byte();
+    check(v<3**k);h+=v.toString(3).padStart(k,'0');
+   }
+   return h;
+  }
+  const index=byte(),bits=byte(),items=byte(),day=get();
+  check(validIndex(index)&&items<128&&day>0&&day<=today());
+  const m={built:[bits&3,(bits>>2)&3,(bits>>4)&3],extras:items&31,sky:items>>5,
+   dailyCount:get(),last:get(),streak:get(),longest:get()};
+  check(!m.sky||(m.extras&(1<<(m.sky-1))));
+  check(m.last<=day&&m.dailyCount<=m.last&&m.streak<=m.longest&&m.longest<=m.dailyCount);
+  check(m.dailyCount?m.streak>0:m.last===0);
+  const h=get(),d={day,hints:get(),best:get()||null};
+  const records=levels.map(()=>null);
+  for(let i=0;i<levels.length;i+=8){
+   const mask=byte();
+   for(let j=0;j<8;j++)if(mask&(1<<j)){
+    check(validIndex(i+j));
+    const n=get()+levels[i+j].par;check(Number.isSafeInteger(n));records[i+j]=n;
+   }
+  }
+  check(records.filter(Boolean).length+m.dailyCount>=spent(m));
+  const route=path();d.history=path();check(cursor===end);
+  const s={level:index,sound:!!(bits&64),history:route,hints:h,best:records,meta:m,daySave:d,playingDay:bits&128?day:null};
+  check(pack(s)===code);
+  const validRun=(l,h,b)=>{
+   const r=replay(l,h);check(r.valid&&!r.failed&&(r.state!==l.goal||(b&&b<=h.length)));
+  };
+  validRun(levels[index],route,records[index]);
+  const task=daily(day);
+  check(!d.best||(m.last===day&&d.best>=task.par));
+  validRun(task,d.history,d.best);
+  return s;
+ }
+ function apply(s){
+  // Only restore the daily board on its original UTC day. Keep all earned rewards.
+  if(s.daySave.day!==today())s={...s,daySave:blankDay(),playingDay:null};
+  try{
+   localStorage.setItem(storeKey,JSON.stringify(s));
+  }catch{return false}
+  best.splice(0,best.length,...s.best);
+  Object.assign(meta,s.meta);
+  story={history:s.history,hints:s.hints};daySave=s.daySave;
+  sound=s.sound;soundIcon();
+  if(!sound&&audio){const old=audio;audio=null;old.close().catch(()=>{})}
+  begin(s.level,true,s.playingDay);
+  return true;
+ }
+ function info(s){
+  const m=s.meta,count=s.best.filter(Boolean).length;
+  return [s.level+1,count,s.best.reduce((sum,n,i)=>sum+(n?grade(n,levels[i].par):0),0),
+   count+m.dailyCount-spent(m),m.last>=today()-1?m.streak:0,m.longest,
+   m.built.reduce((n,x)=>n+x,0)+m.extras.toString(2).split('1').length-1];
+ }
+ const message=(node,text,bad=false)=>{node.textContent=text;node.classList.toggle('bk-error',bad)};
+ const feedback='<div class="bk-feedback" role="status" aria-live="polite"></div>';
+ const title=text=>'<h2 id="modalTitle" class="padded">'+text+'</h2>';
+ const storageError='Браузер заблокировал сохранение. Проверь доступ к памяти и свободное место. Прогресс не изменён.';
+ function confirmImport(next){
+  const before=snapshot(),a=info(before),b=info(next);
+  const labels=['Уровень','Пройдено','Звёзды','Ключи','Серия дней','Рекорд серии','Улучшения'];
+  const rows=labels.map((name,i)=>'<tr><th scope="row">'+name+'</th><td>'+a[i]+'</td><td>'+b[i]+'</td></tr>').join('');
+  const oldDay=next.daySave.day!==today()?' Сегодняшний рейс начнётся сначала.':'';
+  modal('settings','<div class="sheet bk-sheet">'+title('Импорт')+
+   '<p>Код заменит сохранение в этом браузере.'+oldDay+'</p>'+
+   '<table class="bk-compare"><thead><tr><th></th><th scope="col">Сейчас</th><th scope="col">Из кода</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+   '<div class="buttons"><button data-main class="control" id="bkCancel">Отмена</button><button class="control teal" id="bkConfirm">Заменить</button></div>'+feedback+'</div>');
+  el('bkCancel').onclick=()=>settings(true);
+  el('bkConfirm').onclick=()=>{
+   if(!apply(next)){message(q('.bk-feedback',dialog),storageError,true);return}
+   modal('settings','<div class="sheet bk-sheet">'+art('K')+title('Прогресс восстановлен')+
+    '<p>Сохранение уже в игре. Ты можешь вернуть прежний прогресс, пока это окно открыто.</p>'+
+    '<div class="buttons"><button data-do="close" class="control gold" data-main>Играть</button></div>'+
+    '<button class="link" id="bkRevert">Отменить замену</button>'+feedback+'</div>');
+   el('bkRevert').onclick=()=>{
+    if(!apply(before))message(q('.bk-feedback',dialog),'Не удалось вернуть прежний прогресс. Проверь свободное место и попробуй снова.',true);
+   };
+  };
+ }
+ function settings(importing=false){
+  const canTilt=window.diorama?.active&&coarse.matches&&!reduced.matches&&'DeviceOrientationEvent' in window&&typeof window.enableTilt==='function';
+  const soundLabel=()=>icon(sound?'audio':'mute')+'Звук <i aria-hidden="true"></i>';
+  const switcher='<div class="bk-switches"><button id="bkSound" aria-pressed="'+sound+'">'+soundLabel()+'</button>'+
+   (canTilt?'<button id="bkTilt" aria-label="Наклон устройства"><svg class="icon" viewBox="0 0 24 24"><g transform="rotate(20 12 12)"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></g></svg>Наклон</button>':'')+
+   '<button id="bkHelp">'+icon('help')+'Правила</button></div>';
+  const heading='<div class="bk-title">'+art('K')+'Перенос прогресса</div>';
+  const summary='<div class="bk-summary"><span>Пройдено '+done()+' из '+levels.length+'</span><span>'+art('S')+totalStars()+'</span><span>'+art('K')+keys()+'</span></div>';
+  modal('settings','<div class="sheet bk-sheet">'+title('Настройки')+switcher+
+   '<div class="bk-main">'+heading+summary+'<div class="bk-tabs" role="group" aria-label="Перенос прогресса">'+
+   '<button data-main id="bkExport" aria-pressed="true">Экспорт</button>'+
+   '<button id="bkImport" aria-pressed="false">Импорт</button></div>'+
+   '<div id="bkPanel"></div></div></div>');
+  el('bkHelp').onclick=()=>{shut();help()};
+  el('bkSound').onclick=()=>{
+   el('sound').click();el('bkSound').innerHTML=soundLabel();el('bkSound').setAttribute('aria-pressed',String(sound));
+   if(el('bkCopy')&&!el('bkCopy').disabled)el('bkCode').value=pack(snapshot());
+  };
+  if(canTilt)el('bkTilt').setAttribute('aria-pressed',String(window.tiltOn===true));
+  if(canTilt)el('bkTilt').onclick=async e=>{
+   const button=e.currentTarget,notice=q('.bk-feedback',dialog);
+   if(window.tiltOn){
+    window.stopTilt();button.setAttribute('aria-pressed','false');
+    message(notice,'Наклон выключен.');return;
+   }
+   let ok=false;
+   button.disabled=true;
+   try{ok=!reduced.matches&&await window.enableTilt()}catch{}
+   button.disabled=false;
+   button.setAttribute('aria-pressed',String(ok));
+   message(notice,ok?'Наклон включён.':'Не удалось включить наклон. Проверь доступ к датчику.',!ok);
+  };
+  let draft='';
+  function panel(isImport){
+   if(el('bkVerify'))draft=el('bkCode').value;
+   el('bkExport').setAttribute('aria-pressed',String(!isImport));
+   el('bkImport').setAttribute('aria-pressed',String(isImport));
+   const hint=isImport?'Вставь код с другого устройства. Сначала сравни оба сохранения.':'В коде уровни, крыша, серия и текущий ход. Обновляй копию после игры.';
+   el('bkPanel').innerHTML='<label for="bkCode">'+hint+'</label>'+
+    '<textarea id="bkCode" rows="2" dir="ltr" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Код сохранения" '+
+    (isImport?'placeholder="RK2-…"':'readonly')+'></textarea>'+
+    '<div class="buttons"><button class="control gold" '+(isImport?'id="bkVerify">Проверить код':'id="bkCopy">Скопировать код')+'</button></div>'+feedback;
+   const field=el('bkCode'),notice=q('.bk-feedback',dialog);
+   if(isImport){
+    field.value=draft;
+    field.oninput=()=>{message(notice,'');field.removeAttribute('aria-invalid')};
+    el('bkVerify').onclick=()=>{
+     let candidate;
+     try{candidate=unpack(field.value)}catch{
+      field.setAttribute('aria-invalid','true');
+      message(notice,'Проверь код. Вставь его целиком, начиная с RK2-.',true);return;
+     }
+     let current;
+     try{current=pack(snapshot())}catch{}
+     if(current===pack(candidate)){message(notice,'Этот прогресс уже на устройстве.');return}
+     confirmImport(candidate);
+    };
+   }else{
+    try{field.value=pack(snapshot())}catch{
+     message(notice,'Слишком много ходов. Закончи уровень и попробуй снова.',true);
+     el('bkCopy').disabled=true;return;
+    }
+    if(innerHeight>=590)field.style.height=Math.min(110,Math.max(field.offsetHeight,field.scrollHeight+4))+'px';
+    field.onclick=()=>field.select();
+    el('bkCopy').onclick=async()=>{
+     try{
+      await navigator.clipboard.writeText(field.value);
+      message(notice,'Код скопирован. Сохрани его в заметках.');
+     }catch{
+      if(!field.isConnected)return;
+      field.focus();field.select();
+      message(notice,'Код выделен. Выбери «Скопировать» в меню устройства.');
+     }
+    };
+   }
+  }
+  el('bkExport').onclick=()=>panel(false);
+  el('bkImport').onclick=()=>panel(true);
+  panel(importing);
+  if(importing)el('bkImport').focus({preventScroll:true});
+ }
+ el('settings').onclick=()=>{if(!busy&&!dialog.open)settings()};
+})();
+
+
 begin(level,true,saved.playingDay===today()&&meta.last!==today()?today():null);
+if(window.WebGL2RenderingContext&&location.protocol!=='file:'){
+ import('./scene/diorama.js').catch(e=>console.warn('Запущена облегчённая сцена',e));
+}
 el('brief').hidden=true;
 setInterval(tickClock,1000);
 document.addEventListener('visibilitychange',tickClock);
