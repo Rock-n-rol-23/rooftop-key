@@ -6,8 +6,8 @@ import {lighting} from './lighting.js';
 import {makeOrders,makeTimer} from './orders.js';
 import {createShutter} from './shutter.js';
 import {createHouse} from './house.js';
-import {createCat} from './cat.js?v=21';
-import {createRoof} from './roof.js?v=21';
+import {createCat,catchAt,hugAt} from './cat.js?v=22';
+import {createRoof} from './roof.js?v=22';
 
 const $=s=>document.querySelector(s),box=el=>el.getBoundingClientRect();
 const clamp=(a,b,c)=>Math.min(c,Math.max(a,b)),PI=Math.PI;
@@ -30,7 +30,10 @@ async function loadParcels(){
  const decoder=new DRACOLoader().setDecoderPath('scene/draco/').setDecoderConfig({type:'wasm'}).setWorkerLimit(1);
  try{
   const loader=new GLTFLoader().setDRACOLoader(decoder);
-  return await Promise.all([loader.loadAsync('scene/props.glb'),loader.loadAsync('scene/house.glb').catch(()=>null)])
+  return await Promise.all([
+   loader.loadAsync('scene/props.glb'),loader.loadAsync('scene/house.glb').catch(()=>null),
+   loader.loadAsync('scene/plush/plush_prod.glb?v=22')
+  ]);
  }finally{decoder.dispose()}
 }
 function contactMap(hard=false){
@@ -111,20 +114,21 @@ async function start(){
  renderer.debug.onShaderError=(gl,p,vs,fs)=>{
   shaderError=true;console.warn('WebGL',gl.getShaderInfoLog(vs),gl.getShaderInfoLog(fs));
  };
- const [parcels,building]=await loadParcels(),models=parcels.scene;if(broken)return;
+ const [parcels,building,plush]=await loadParcels(),models=parcels.scene;if(broken)return;
  // One canvas and one environment, shared by four views. No per-object shadow maps.
  const scene=lighting(renderer),board=scene(),portrait=scene(),reward=scene(),sky=scene();
  const panels=scene(),signs=makeOrders(panels,models),doors=scene(),shutter=createShutter(),timer=makeTimer();
  doors.add(shutter.group);board.add(timer.group);
- const house=createHouse(building?.scene),cat=createCat(),pieces=cargo(board,models),cam=camera(),catCam=camera(),keyCam=camera(),roofCam=camera();
+ const house=createHouse(building?.scene),cat=createCat(plush,{key:models.getObjectByName('K'),foley:v.foley}),pieces=cargo(board,models),cam=camera(),catCam=camera(),keyCam=camera(),roofCam=camera();
  const key=models.getObjectByName('K').clone();key.material=key.material.clone();finishProp('K',key.material);key.material.transparent=true;
  board.add(house.group);portrait.add(cat.group);
+ cat.group.position.set(.04,-.50,0);
+ const feet=cat.group.getObjectByName('Root');
  const shade=new T.Mesh(new T.PlaneGeometry(.76,.069),new T.MeshBasicMaterial({
   transparent:true,map:contactMap(),opacity:.83,depthWrite:false,toneMapped:false
  }));
  shade.position.set(.03,-.492,.077);portrait.add(shade);reward.add(key);
- const palm=new T.Vector3();
- let reach=0;
+ const palm=new T.Vector3(),turn=new T.Quaternion(),heldScale=new T.Vector3();
  renderer.autoClear=false;renderer.setClearColor(0,0);
  ratio=clamp(1,window.devicePixelRatio||1,2);
  let roof,roofNode,width=1,height=1,layout,catBox,rect,boardBox,signBox,modeStart=0,elapsed=0,mx=0,my=0,good=0,samples=0,sampleTime=0;
@@ -173,8 +177,8 @@ async function start(){
    const ledge=box($(stacked?'.eaves':'.balcony'));
    const base=win?b.bottom-3:stacked?ledge.bottom-2:ledge.top+.57*ledge.height;
    const ceiling=win?rect.top+2:stacked?box($('.hud')).bottom+4:box($('.speech')).bottom+.062*u;
-   const scale=Math.min(u*(win?.9:.964),(base-ceiling)/1.166);
-   const cx=b.left+u*(win?.5:stacked?.482:.494),cy=base-.555*scale,w=scale*1.34;
+   const scale=Math.min(u*(win?.9:.964),(base-ceiling)/(win?1.166:1.20));
+   const cx=b.left+u*(win?.5:stacked?.482:.494),cy=base-.566*scale,w=scale*1.34;
    catBox={left:cx-w*.5,bottom:cy+w*.5,width:w,height:w};
    setProjection(catCam,w,w,1.34);
   }
@@ -204,7 +208,7 @@ async function start(){
   const mode=dialog.open?(v.mode==='terrace'?'roof':v.mode==='victory'||v.mode==='finale'?'portrait':'pause'):'play';
   if(mode==='pause'){lastMode=mode;return}
   // Idle pacing on ProMotion/120 Hz panels. Never postpone the first input frame.
-  if(!dirty&&!v.moving&&now-last<12.5&&mode===lastMode){wake();return}
+  if(!dirty&&!v.moving&&now-last<10.2&&mode===lastMode){wake();return}
   const dt=last?Math.max(0,(now-last)/1000):0;last=now;
   const reduced=v.reduced,d=reduced?0:Math.min(dt,.06);
   elapsed+=d;
@@ -218,7 +222,7 @@ async function start(){
   const host=mode==='play'?machine:mode==='roof'?$('.ter-roof'):$('#perch');
   if(!host)return;
   if(mode==='roof'&&!roof){
-   roof=createRoof(createCat);sky.add(roof.group);
+   roof=createRoof(gray=>createCat(plush,{gray,foley:v.foley}));sky.add(roof.group);
   }
   if(mode==='roof'&&host!==roofNode){
    roofNode=host;
@@ -256,27 +260,39 @@ async function start(){
    roof.update({time:elapsed,dt:d,meta:v.meta,reduced,low});renderer.render(sky,roofCam);
   }else{
    viewport(catBox);
-   const t=Math.max(0,(now-v.wave)/1000);
-   // Meet the falling key with a paw. Release smoothly into the victory bounce.
-   const catchKey=mode==='play'&&!reduced?v.prize?.arrival||0:0;
-   reach=mode!=='play'||reduced?0:Math.max(catchKey,reach*Math.exp(-10*d));
-   cat.update({...v.pose,catchKey:reach,dt:d,t:reduced?0:v.pose?.t||0,wave:reduced||t>=1?0:Math.sin(t*PI)**.65});
+   const k=mode==='play'?v.prize:null;
+   const tracking=v.moving&&!k&&mode==='play';
+   const pose=tracking&&v.pose?{...v.pose,
+    // In a stacked layout the balcony is above all three floors. Keep
+    // vertical eye direction readable in the elevator's own local frame.
+    sightY:clamp(-1,v.lift-1,1),neckY:clamp(-1,v.lift-1,1)
+   }:v.pose||{};
+   cat.update({mode,dt:d,reduced,pose,urgent:v.urgent>=0,flight:k?.time??-1});
+   shade.material.opacity=.83*Math.exp(-6*feet.position.y);
    renderer.render(portrait,catCam);
-   if(v.prize&&mode==='play'){
-    const k=v.prize;
+   if(k&&!cat.heldKey.visible){
+    // Keep the airborne parcel in its screen-sized viewport until the catch.
+    // The final transform matches the actual bone, including the jump, tilt,
+    // scale, viewpoint and depth. The held prop then renders inside the rig.
     renderer.setViewport(0,0,width,height);renderer.setScissor(0,0,width,height);renderer.clearDepth();
     const m=4/width;
-    let {x,y}=k;
-    if(catchKey){
-     palm.set(0,-.052,0).applyMatrix4(cat.palm.matrixWorld).project(catCam);
+    let {x,y,size}=k;
+    key.rotation.set(0,k.angle,0);
+    if(k.arc>0){
+     cat.heldKey.matrixWorld.decompose(palm,turn,heldScale);
+     const apparent=catCam.position.z/(catCam.position.z-palm.z);
+     palm.project(catCam);
      const targetX=catBox.left+(.5+.5*palm.x)*catBox.width;
      const targetY=catBox.bottom-(.5+.5*palm.y)*catBox.height;
-     x+=(targetX-x)*catchKey;y+=(targetY-y)*catchKey;
+     const targetSize=heldScale.x*apparent*catBox.width/1.34;
+     x+=(targetX-k.targetX)*k.arc;y+=(targetY-k.targetY)*k.arc;
+     size+=(targetSize-k.endSize)*k.arc;
+     key.quaternion.slerp(turn,k.arc);
     }
     key.position.set((x-rect.left-width/2)*m,(rect.bottom-y-height/2)*m,0);
-    key.scale.setScalar(k.size*m);key.rotation.y=k.angle;key.material.opacity=k.opacity;
-    key.material.emissive.setRGB(.28,.11,.015);
-    renderer.render(reward,keyCam)
+    key.scale.setScalar(size*m);key.material.opacity=1;
+    key.material.emissive.setRGB(.28-.165*k.arc,.11-.066*k.arc,.015-.012*k.arc);
+    renderer.render(reward,keyCam);
    }
   }
   if(shaderError){fallback();return}
@@ -293,7 +309,14 @@ async function start(){
  document.addEventListener('visibilitychange',()=>{last=0;refresh()});
  matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change',refresh);
  T.DefaultLoadingManager.onLoad=refresh;
- window.diorama={refresh,roof:refresh,guest(bit){roof?.callGuest(bit);wake()},get active(){return !broken&&embedded.classList.contains('cat-gl')}};
+ window.diorama={
+  refresh,roof:refresh,catchAt,hugAt,
+  react(name){if(!v.reduced||name==='reset')cat.react(name);wake()},
+  guest(bit){roof?.callGuest(bit);wake()},
+  get motion(){return lastMode==='roof'?roof?.motion:cat.motion},
+  get caught(){return cat.heldKey.visible},
+  get active(){return !broken&&embedded.classList.contains('cat-gl')}
+ };
  wake()
 }
 start().catch(fallback).finally(()=>{if(!window.diorama)embedded.classList.remove('plush-loading')});

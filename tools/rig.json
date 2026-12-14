@@ -1,0 +1,319 @@
+{
+ "joints": [
+  {
+   "name": "Root",
+   "parent": null,
+   "p": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Pelvis",
+   "parent": "Root",
+   "p": [
+    0,
+    0.146,
+    -0.063
+   ]
+  },
+  {
+   "name": "Spine_01",
+   "parent": "Pelvis",
+   "p": [
+    0,
+    0.21,
+    -0.042
+   ]
+  },
+  {
+   "name": "Spine_02",
+   "parent": "Spine_01",
+   "p": [
+    0,
+    0.269,
+    -0.011
+   ]
+  },
+  {
+   "name": "Chest",
+   "parent": "Spine_02",
+   "p": [
+    0,
+    0.323,
+    0.015
+   ]
+  },
+  {
+   "name": "Neck",
+   "parent": "Chest",
+   "p": [
+    0,
+    0.385,
+    0.024
+   ]
+  },
+  {
+   "name": "Head",
+   "parent": "Neck",
+   "p": [
+    0,
+    0.57,
+    0.023
+   ]
+  },
+  {
+   "name": "Ear_L_01",
+   "parent": "Head",
+   "p": [
+    0.216,
+    0.766,
+    -0.013
+   ]
+  },
+  {
+   "name": "Ear_L_02",
+   "parent": "Ear_L_01",
+   "p": [
+    0.26,
+    0.873,
+    0.001
+   ]
+  },
+  {
+   "name": "Eye_L",
+   "parent": "Head",
+   "p": [
+    0.143,
+    0.647,
+    0.188
+   ]
+  },
+  {
+   "name": "Shoulder_L",
+   "parent": "Chest",
+   "p": [
+    0.139,
+    0.315,
+    0.052
+   ]
+  },
+  {
+   "name": "Elbow_L",
+   "parent": "Shoulder_L",
+   "p": [
+    0.16,
+    0.19,
+    0.113
+   ]
+  },
+  {
+   "name": "Wrist_L",
+   "parent": "Elbow_L",
+   "p": [
+    0.128,
+    0.066,
+    0.198
+   ]
+  },
+  {
+   "name": "Hip_L",
+   "parent": "Pelvis",
+   "p": [
+    0.143,
+    0.188,
+    -0.099
+   ]
+  },
+  {
+   "name": "Knee_L",
+   "parent": "Hip_L",
+   "p": [
+    0.237,
+    0.145,
+    0.007
+   ]
+  },
+  {
+   "name": "Foot_L",
+   "parent": "Knee_L",
+   "p": [
+    0.23,
+    0.053,
+    0.065
+   ]
+  },
+  {
+   "name": "Ear_R_01",
+   "parent": "Head",
+   "p": [
+    -0.216,
+    0.766,
+    -0.013
+   ]
+  },
+  {
+   "name": "Ear_R_02",
+   "parent": "Ear_R_01",
+   "p": [
+    -0.26,
+    0.873,
+    0.001
+   ]
+  },
+  {
+   "name": "Eye_R",
+   "parent": "Head",
+   "p": [
+    -0.143,
+    0.647,
+    0.188
+   ]
+  },
+  {
+   "name": "Shoulder_R",
+   "parent": "Chest",
+   "p": [
+    -0.139,
+    0.315,
+    0.052
+   ]
+  },
+  {
+   "name": "Elbow_R",
+   "parent": "Shoulder_R",
+   "p": [
+    -0.16,
+    0.19,
+    0.113
+   ]
+  },
+  {
+   "name": "Wrist_R",
+   "parent": "Elbow_R",
+   "p": [
+    -0.128,
+    0.066,
+    0.198
+   ]
+  },
+  {
+   "name": "Hip_R",
+   "parent": "Pelvis",
+   "p": [
+    -0.143,
+    0.188,
+    -0.099
+   ]
+  },
+  {
+   "name": "Knee_R",
+   "parent": "Hip_R",
+   "p": [
+    -0.237,
+    0.145,
+    0.007
+   ]
+  },
+  {
+   "name": "Foot_R",
+   "parent": "Knee_R",
+   "p": [
+    -0.23,
+    0.053,
+    0.065
+   ]
+  },
+  {
+   "name": "Tail_01",
+   "parent": "Pelvis",
+   "p": [
+    0,
+    0.104,
+    -0.182
+   ]
+  },
+  {
+   "name": "Tail_02",
+   "parent": "Tail_01",
+   "p": [
+    -0.178,
+    0.102,
+    -0.211
+   ]
+  },
+  {
+   "name": "Tail_03",
+   "parent": "Tail_02",
+   "p": [
+    -0.318,
+    0.125,
+    -0.168
+   ]
+  },
+  {
+   "name": "Tail_04",
+   "parent": "Tail_03",
+   "p": [
+    -0.43,
+    0.211,
+    -0.119
+   ]
+  },
+  {
+   "name": "Tail_05",
+   "parent": "Tail_04",
+   "p": [
+    -0.476,
+    0.344,
+    -0.095
+   ]
+  },
+  {
+   "name": "Tail_06",
+   "parent": "Tail_05",
+   "p": [
+    -0.465,
+    0.487,
+    -0.083
+   ]
+  },
+  {
+   "name": "Socket_Head",
+   "parent": "Head",
+   "p": [
+    0,
+    0.917,
+    0.012
+   ]
+  },
+  {
+   "name": "Socket_Neck",
+   "parent": "Chest",
+   "p": [
+    0,
+    0.324,
+    0.21
+   ]
+  },
+  {
+   "name": "Socket_Face",
+   "parent": "Head",
+   "p": [
+    0,
+    0.62,
+    0.296
+   ]
+  },
+  {
+   "name": "Socket_Key_Paws",
+   "parent": "Chest",
+   "p": [
+    0,
+    0.085,
+    0.29
+   ]
+  }
+ ]
+}

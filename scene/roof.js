@@ -157,7 +157,7 @@ export function createRoof(createCat) {
  const cat=createCat(),friend=createCat(true);
  group.add(cat.group,friend.group);
  cat.group.scale.setScalar(3.25);friend.group.scale.setScalar(1.76);
- friend.group.position.set(-2.87,-1.228,.05);friend.group.rotation.y=.27;
+ friend.group.position.set(-2.79,floor+.007,.05);friend.group.rotation.y=.27;
  const friendShadow=shadow(group,-2.82,floor+.016,.1,2.46,2.34);
  // Tufted pillow. Vertex displacement shapes scallops around the cat and a sunk seat.
  const bed=layer(0,floor,0),rim=layer(0,floor,0),quilt=layer(0,floor,0);
@@ -211,7 +211,7 @@ export function createRoof(createCat) {
  for(const g of [bed,rim,quilt])bake(g);
  const softAO=shadow(group,0,-1.52,.04,3.93,2.93);
  const paws=layer();
- for(const x of [-.22,.52]) shadow(paws,x,.014,.87,.94,1.16);
+ for(const x of [-.29,.54]) shadow(paws,x,.014,.87,.94,1.16);
 
 
  // Tripod with brass adjusters, a flared refractor and a doublet objective.
@@ -343,6 +343,9 @@ export function createRoof(createCat) {
  }
  ell(crown,0,.033,.495,.117,.127,.043,0x198fae,enamel);
  for(const g of [kite,wreath,crown])bake(g);
+ // The socket tracks head roll and stays on the skull when the cat curls up.
+ cat.sockets.head.add(crown);
+ crown.position.set(0,.012,0);crown.rotation.z=-.085;crown.scale.setScalar(.228);
  const caps=layer();
  for(let i=-21;i<=21;i++)ell(caps,i*.28,railY+.015,rz,.37,.09+random()*.075,.302,0xeaf4ff,soft);
  for(const s of [-1,1])ell(caps,5.12*s,-.791,rz,.354,.108,.352,0xf5ffff,soft);
@@ -354,18 +357,22 @@ export function createRoof(createCat) {
  vertexShader:'uniform float sec; void main(){vec3 p=position;p.x=(p.x-.5)*16.+.48*sin(sec*.93+p.y*8.);p.y=8.*(fract(p.y-sec*(.063+.08*p.z))-.5);p.z=mix(-4.,2.,p.z);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);gl_PointSize=1.3+3.1*position.z;}',
  fragmentShader:'void main(){float a=1.-smoothstep(.07,.5,length(gl_PointCoord-.5));gl_FragColor=vec4(1.,.98,1.,a*.84);}'});
  const snow=place(group,new T.Points(flakesGeo,flakeMat));snow.frustumCulled=false;
- let clock=0,fly=-99,wake=-99,scopeAt=-99,still=false,mothNear=false;
- function callGuest(bit) {
-  if(bit===8||bit===1){const b=birds[bit===8?1:0];if(!b.root.visible)return false;if(still||clock-b.flight>.5){b.flight=clock;b.spot=1-b.spot}return true}
-  if(bit===16&&moth.visible){fly=clock;mothNear=!mothNear;return true}return false;
+ let clock=0,fly=-99,scopeAt=-99,still=false,mothNear=false;
+ function greet(who=cat){
+  if(!still)who.react('rooftop_interact');
+ }
+ function callGuest(bit,automatic=false) {
+  if(bit===8||bit===1){const b=birds[bit===8?1:0];if(!b.root.visible)return false;if(!automatic)greet();if(still||clock-b.flight>.5){b.flight=clock;b.spot=1-b.spot}return true}
+  if(bit===16&&moth.visible){greet();fly=clock;mothNear=!mothNear;return true}return false;
  }
  function tap(x,y){
-  const hit=(object,r)=>{
-   const p=object.position,k=10.49/(10.49-p.z);return Math.hypot(x-k*p.x,y-k*p.y)<r;
+  const hit=(object,r,dy=0)=>{
+   const p=object.position,k=10.49/(10.49-p.z);return Math.hypot(x-k*p.x,y-k*(p.y+dy))<r;
   };
   if(moth.visible&&hit(moth,.72))return callGuest(16);
   for(const [i,b] of birds.entries())if(b.root.visible&&hit(b.root,.81))return callGuest(i?8:1);
-  if(hit(cat.group,1.81)){wake=clock;return true}
+  if(hit(cat.group,1.88,1.48)){greet();return true}
+  if(friend.group.visible&&hit(friend.group,1,.89)){greet(friend);return true}
   if(scope.visible&&Math.abs(x-3)<1.54){scopeAt=clock;return true}
   return false;
  }
@@ -385,21 +392,19 @@ export function createRoof(createCat) {
   lamp.intensity=(s===1?15:c?6.85:5)+.07*S(2*t);
   sunlight.position.x=s===1?1.18:.09;sunlight.scale.x=s===1?1.55:1;sunlight.rotation.z=s===1?.37:0;
   const base=(a===3?.637:a?.52:.02);
-  const r=t-wake,stroke=!reduced&&r>=0?Math.exp(-r*.8):0;
-  cat.group.position.set(-.03,floor+1.601+base,.13);
-  const pose={t,dt:reduced?0:dt,rest:a?1-stroke:0,blink:!reduced&&t%4.6<.19?S(t%4.6/.19*pi):0,breath:S(t*2.35),tilt:a?-5+stroke*8:1.55*S(t*1.12),pleased:stroke,sightX:.39*S(t*.92),sightY:.25*C(t*.73),neckX:.2*S(t*.92),neckY:.21*C(t*.73)};
-  cat.update(pose);
-  if(friend.group.visible)friend.update({...pose,rest:0,blink:!reduced&&(t+.7)%3.4<.21?S((t+.7)%3.4/.21*pi):0,tilt:5-2*S(.8*t),sightX:.46,sightY:-.36});
+  cat.group.position.set(.10,floor+base,.13);
+  const glance={sightX:.39*S(t*.92),sightY:.25*C(t*.73),neckX:.2*S(t*.92),neckY:.21*C(t*.73)};
+  cat.update({mode:a?'sleep':'roof',dt,reduced,pose:glance});
+  if(friend.group.visible)friend.update({mode:'roof',dt,reduced,pose:{sightX:.46,sightY:-.36,neckX:.29,neckY:-.22}});
   softAO.visible=!!a;softAO.position.y=floor+base+.048;softAO.position.z=.49;paws.position.y=floor+(a?base+.027:0);
   const ds=Math.max(0,t-scopeAt); tube.rotation.z= -.836+(reduced?0:.32*S(ds*7)*Math.exp(-1.85*ds));tube.rotation.x=.74;
   kite.rotation.z=-.12+.09*S(.98*t);kite.position.y=1.18+.1*C(t);
-  crown.position.set(.13,cat.group.position.y+1.37-.09*pose.rest+.025*C(t*2),.61);crown.rotation.z=-.105;
   for(const [i,b] of birds.entries()){
    b.root.visible=i?!!(extra&8):c>=2;
    if(!b.root.visible)continue;
    if(b.perchedAt<0)b.perchedAt=t;
    if(!reduced&&t-b.perchedAt>11.2+3.1*i&&t-b.flight>10){
-    callGuest(i?8:1);
+    callGuest(i?8:1,true);
     b.perchedAt=t;
    }
    const side=b.sign,phase=t-b.flight;
@@ -431,5 +436,5 @@ export function createRoof(createCat) {
    halo.instanceMatrix.needsUpdate=true;
   }
  }
- return {group,update,tap,callGuest};
+ return {group,update,tap,callGuest,get motion(){return cat.motion}};
 }

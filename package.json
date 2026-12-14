@@ -3,8 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tools/verify.mjs",
-    "build": "esbuild tools/engine.js --bundle --format=esm --minify --outfile=scene/three.js && node tools/props.mjs && node tools/house.mjs"
+    "test": "node tools/verify.mjs && node tools/verify-plush.mjs",
+    "build": "esbuild tools/engine.js --bundle --format=esm --minify --outfile=scene/three.js && node tools/props.mjs && node tools/house.mjs && npm run build:plush",
+    "build:plush": "node tools/export-plush.mjs --validate",
+    "sculpt": "PLUSH_SRC=./out python3 tools/sculpt.py"
   },
   "devDependencies": {
     "@gltf-transform/core": "4.1.1",
@@ -12,6 +14,7 @@
     "@gltf-transform/functions": "4.1.1",
     "draco3dgltf": "1.5.7",
     "esbuild": "0.24.2",
+    "gltf-validator": "2.0.0-dev.3.10",
     "three": "0.170.0"
   }
 }
