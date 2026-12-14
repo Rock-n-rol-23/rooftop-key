@@ -1,7 +1,7 @@
 // Plush • WebGL 2. The balcony, rooftop and Dymok use one set of buffers and
 // textures. Every actor gets its own armature, morph values and animation clock.
 import * as T from './three.js';
-import {finishProp} from './finish.js';
+import {finishProp} from './finish.js?v=23';
 
 const clamp=x=>Math.max(0,Math.min(x,1));
 const loops=new Set(['idle_balcony','rooftop_sleep','victory_hold_loop','state_tense']);

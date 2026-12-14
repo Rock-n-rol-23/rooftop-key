@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tools/verify.mjs && node tools/verify-plush.mjs",
+    "test": "node tools/verify.mjs && node tools/verify-plush.mjs && node tools/verify-quality.mjs",
     "build": "esbuild tools/engine.js --bundle --format=esm --minify --outfile=scene/three.js && node tools/props.mjs && node tools/house.mjs && npm run build:plush",
     "build:plush": "node tools/export-plush.mjs --validate",
     "sculpt": "PLUSH_SRC=./out python3 tools/sculpt.py"

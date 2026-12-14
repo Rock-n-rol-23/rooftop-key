@@ -11,12 +11,13 @@ const groupIn=(parent,name)=>{
  const g=new T.Group();g.name=name;parent.add(g);return g;
 };
 function spring(t,damping,frequency){
- const step=p=>1-exp(-damping*p)*(cos(frequency*p)+damping/frequency*sin(frequency*p));
- return step(clamp(t))/step(1);
+ const u=clamp(t),k=damping/frequency;
+ return (1-exp(-damping*u)*(cos(frequency*u)+k*sin(frequency*u)))/
+  (1-exp(-damping)*(cos(frequency)+k*sin(frequency)));
 }
 function oak(){
  // The texture is tileable, follows the lamellae and needs no network access.
- const w=256,h=64,data=new Uint8Array(w*h*4);
+ const w=512,h=128,data=new Uint8Array(w*h*4);
  let seed=3819;
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
   const u=i/w*2*PI,v=j/h*2*PI;
@@ -54,7 +55,7 @@ function batch(parent,material){
 const block=(w,h,d,x,y,z,r=0)=>(
  r?new RoundedBoxGeometry(w,h,d,1,r):new T.BoxGeometry(w,h,d)
 ).translate(x,y,z);
-const stud=(x,y,z,r)=>new T.SphereGeometry(r,8,5).scale(1,1,.6).translate(x,y,z);
+const stud=(x,y,z,r)=>new T.SphereGeometry(r,r>.02?14:10,r>.02?8:6).scale(1,1,.6).translate(x,y,z);
 function slat(i,offset){
  // Lower lip, sawn face, bevel, then shadow under the next slat.
  const profile=[[0,.019,.53],[.09,.041,.86],[.17,.045,1.31],[.73,.021,.88],[.94,.014,.54],[1,.013,.32]];
@@ -68,7 +69,7 @@ function slat(i,offset){
   const light=(offset===0?1.12:.9)*ao*l*(i%2?.91:1);
   p.setXYZ(k,x,-.16+(i+v)*.114,z);
   c.setXYZ(k,light,light*(.88+.03*i),light*.82);
-  uv.setXY(k,.44*u+.28*i+.5*offset,.35*v+.26*i);
+  uv.setXY(k,1.84*u+.28*i+.5*offset,.83*v+.26*i);
  }
  g.setAttribute('color',c);g.computeVertexNormals();
  return g;
@@ -122,9 +123,9 @@ function padlock(parent,brass,dark){
  path.push([.118,.189],[.118,.126]);
  const curve=new T.CatmullRomCurve3(path.map(([x,y])=>new T.Vector3(x,y,0)));
  const pin=batch(hoop,brass);
- pin(new T.TubeGeometry(curve,24,.035,10,false),light);pin.flush();
+ pin(new T.TubeGeometry(curve,44,.035,14,false),light);pin.flush();
  for(const x of [-.118,.118]){
-  gold(new T.CylinderGeometry(.045,.054,.03,10).translate(x,.158,0),body);
+  gold(new T.CylinderGeometry(.045,.054,.03,18).translate(x,.158,0),body);
  }
  // A pierced, bevelled escutcheon. The dark recess is behind the aperture.
  const plate=new T.Shape();
@@ -138,7 +139,7 @@ function padlock(parent,brass,dark){
  hole.absarc(0,.053,.051,-PI/3,4*PI/3,false);
  hole.lineTo(-.041,-.056);hole.lineTo(.041,-.056);hole.closePath();
  plate.holes.push(hole);
- const casting=new T.ExtrudeGeometry(plate,{depth:.062,curveSegments:8,
+ const casting=new T.ExtrudeGeometry(plate,{depth:.062,curveSegments:12,
   bevelEnabled:true,bevelSegments:3,bevelThickness:.014,bevelSize:.013});
  gold(casting.translate(0,0,-.025),body);
  cut(block(.148,.195,.015,0,.03,.008),0x260d17);

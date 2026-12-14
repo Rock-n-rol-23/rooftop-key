@@ -165,7 +165,12 @@ const {levels,row,shift,route,grade,replay,daily}=window.Puzzle;
 const el=id=>document.getElementById(id), q=(selector,root=document)=>root.querySelector(selector);
 const car=el('car'),plush=el('plush'),rooms=el('rooms'),fx=el('fx'),parcel=el('parcel'),dialog=el('dialog'),stage=el('stage');
 const names={A:'растение',B:'пластинка',C:'круассан',K:'ключ'},floors=['верхний','средний','нижний'],storeKey='plush.roof.v1';
-const art=c=>'<i aria-hidden="true" class="art '+c+'"></i>',icon=c=>'<svg class="icon" aria-hidden="true"><use href="#i-'+c+'"/></svg>';
+// All item graphics, including the fallback shelf and the flying key, use the
+// same inline symbols. The square wrapper is the anchor for WebGL and hit tests.
+const glyphSVG=c=>'<svg viewBox="0 0 96 96" aria-hidden="true"><use href="#rk-'+c+'"/></svg>';
+const art=(c,off=false)=>'<i aria-hidden="true" class="art '+c+(off?' off':'')+'">'+glyphSVG(c)+'</i>';
+const latch='<svg class="latch" viewBox="0 0 96 96" aria-hidden="true"><use href="#rk-lock"/></svg>';
+const icon=c=>'<svg class="icon" aria-hidden="true"><use href="#i-'+c+'"/></svg>';
 const word=(n,a,b,c)=>n%10===1&&n%100!==11?a:n%10>=2&&n%10<=4&&(n%100<10||n%100>20)?b:c;
 const moves=n=>n+' '+word(n,'ход','хода','ходов'), list=s=>Array.from(s,c=>names[c]).join(', ');
 const validIndex=n=>Number.isInteger(n)&&n>=0&&n<levels.length;
@@ -227,7 +232,7 @@ function updateNav(){
  el('home').setAttribute('aria-label','Крыша Плюша. Ключей в запасе — '+keys());
  el('day').classList.toggle('ready',meta.last!==today());
  el('day').setAttribute('aria-label','Ежедневный рейс. '+(meta.last===today()?'Пройден. ':'')+'Серия — '+streak());
- el('dayIcon').textContent=meta.last===today()?'✓':new Date().getUTCDate();
+ el('dayNumber').textContent=meta.last===today()?'✓':new Date().getUTCDate();
 }
 function resetClock(){
  const left=DAY-(Date.now()%DAY);
@@ -256,15 +261,7 @@ function controlsFor(input){
  el('hint').title=input==='mouse'?'Подсказка (H)':'Показать следующий этаж';
  el('restart').title=input==='mouse'?'Заново (R)':'Повторить уровень';
 }
-function fit(){
- const v=window.visualViewport;
- const w=document.documentElement.clientWidth,h=window.innerHeight;
- document.documentElement.dataset.layout=w/h<.81?'portrait':h<551&&w>h?'compact':'desktop';
- if(!v||Math.abs(v.scale-1)<.01)document.documentElement.style.setProperty('--game-height',Math.round(v?.height||h)+'px');
-}
-controlsFor(coarse.matches?'touch':'mouse');fit();
-window.addEventListener('resize',fit,{passive:true});
-window.visualViewport?.addEventListener('resize',fit,{passive:true});
+controlsFor(coarse.matches?'touch':'mouse');
 coarse.addEventListener?.('change',()=>controlsFor(coarse.matches?'touch':'mouse'));
 document.addEventListener('pointerdown',e=>{controlsFor(e.pointerType==='mouse'?'mouse':'touch');unlockAudio()},{passive:true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&audio?.state==='running')audio.suspend().catch(()=>{});else if(!document.hidden&&audio?.state==='suspended'&&sound)audio.resume().catch(()=>{})});
@@ -290,9 +287,12 @@ function soundIcon(){el('sound').innerHTML=icon(sound?'audio':'mute');el('sound'
 soundIcon();
 el('sound').onclick=()=>{sound=!sound;soundIcon();save();if(sound){unlockAudio();bell(784)}else if(audio){const old=audio;audio=null;old.close().catch(()=>{})}};
 const rand=(a,b)=>a+Math.random()*(b-a);
+// Native screen pixels for 2D layers, independent of WebGL's thermal budget.
+const canvasDensity=()=>Math.max(1,Math.min(3,window.devicePixelRatio||1));
 // Animated light pass. It never writes to the puzzle or intercepts input.
 function nightCity(){
- const surface=el('nightlife'),ctx=surface.getContext('2d'),view=q('.view'),lane=q('.lane');
+ const surface=el('nightlife'),sky=surface.parentElement,view=q('.view'),lane=q('.lane');
+ let ctx=surface.getContext('2d');
  if(!ctx||!window.Path2D)return;
  const W=1672,H=941,pi=Math.PI,sin=Math.sin,cos=Math.cos,clip=n=>Math.min(1,Math.max(0,n));
  const ease=t=>{t=clip(t);return t*t*(3-2*t)};
@@ -342,23 +342,31 @@ function nightCity(){
   }
  }
  // Reusable soft light and smoke sprites, so no blur filters run per frame.
- function texture(stops){
-  const c=document.createElement('canvas');c.width=c.height=160;
-  const g=c.getContext('2d'),paint=g.createRadialGradient(80,80,0,80,80,80);
+ function texture(stops,ratio){
+  const c=document.createElement('canvas'),size=Math.round(256*ratio);
+  c.width=c.height=size;
+  const g=c.getContext('2d');
+  g.setTransform(size/256,0,0,size/256,0,0);
+  const paint=g.createRadialGradient(128,128,0,128,128,128);
   stops.forEach(([p,color])=>paint.addColorStop(p,color));
-  g.fillStyle=paint;g.fillRect(0,0,160,160);return c;
+  g.fillStyle=paint;g.fillRect(0,0,256,256);return c;
  }
- const warm=texture([[0,'#fff6b8'],[.11,'#ffdb6ddf'],[.27,'#ffa0359d'],[.52,'#ff732347'],[.76,'#ff733218'],[1,'#ff693000']]);
- const cool=texture([[0,'#150f38'],[.55,'#1b164ace'],[1,'#16104400']]);
- const vapour=texture([[0,'#ffe0e8cf'],[.47,'#d7c6f882'],[.8,'#d9bcef25'],[1,'#ded4ff00']]);
- const star=texture([[0,'#ffffff'],[.36,'#fffeccf7'],[.75,'#ffc752bf'],[1,'#ed903500']]);
+ let warm,cool,vapour,star,atlasRatio=0;
+ function sprites(dpr){
+  if(atlasRatio===dpr)return;
+  atlasRatio=dpr;
+  warm=texture([[0,'#fff6b8'],[.11,'#ffdb6ddf'],[.27,'#ffa0359d'],[.52,'#ff732347'],[.76,'#ff733218'],[1,'#ff693000']],dpr);
+  cool=texture([[0,'#150f38'],[.55,'#1b164ace'],[1,'#16104400']],dpr);
+  vapour=texture([[0,'#ffe0e8cf'],[.47,'#d7c6f882'],[.8,'#d9bcef25'],[1,'#ded4ff00']],dpr);
+  star=texture([[0,'#ffffff'],[.36,'#fffeccf7'],[.75,'#ffc752bf'],[1,'#ed903500']],dpr);
+ }
  function spot(map,x,y,rx,ry,alpha){
   if(alpha<.005)return;
   ctx.globalAlpha=clip(alpha);
   ctx.drawImage(map,x-rx,y-ry,rx*2,ry*2);
  }
  let time=0,last=null,due=0,frame=0,w,h,px,py,burst=-10,plans=[],string;
- function buildPlan(box,kind,ax,ay,ox,oy){
+ function buildPlan(box,kind,ax,ay,ox,oy,safe){
   const weight=(x,y)=>{
    const u=ox+ax*x,v=oy+ay*y;
    if(u < -110||u>w+110||v< -90||v>h+110)return 0;
@@ -370,7 +378,6 @@ function nightCity(){
    return (1-laneFade)*(kind==='center'?1-a:kind==='left'||kind==='right'?a:1);
   };
   // Do not render lights completely covered by the opaque cabinet.
-  const safe=q('.cabinet').getBoundingClientRect();
   const filter=(items,f)=>items.map((r,i)=>[r,f(r,i),i]).filter(([r,a])=>{
    if(a<=.015)return false;
    const x=ox+ax*(r.x??r[0]),y=oy+ay*(r.y??r[1]);
@@ -381,37 +388,96 @@ function nightCity(){
   const panes=filter(windows,({x,y})=>weight(x,y));
   plans.push({ax,ay,ox,oy,bulbs,smoke,panes,small:kind==='lane'});
  }
+ // A sparse light layer. On large displays allocate backing stores only over
+ // active regions, not the entire 5K screen. Edges coincide on device pixels.
+ // Build the draw lists once per resize; a frame never reads layout.
+ let layoutKey='';
+ const layers=[];
+ function prepareLayers(){
+  const width=Math.round(w*px),height=Math.round(h*py);
+  const sparse=width*height>4194304||width>4096||height>4096;
+  const dx=sparse?1024:width,dy=sparse?1024:height;
+  let index=0;
+  for(let y=0;y<height;y+=dy)for(let x=0;x<width;x+=dx){
+   const tw=Math.min(dx,width-x),th=Math.min(dy,height-y);
+   const l=x/px,t=y/py,r=(x+tw)/px,b=(y+th)/py;
+   let x1=r,y1=b,x2=l,y2=t;
+   const hits=(cx,cy,rx,ry)=>{
+    if(cx+rx<=l||cx-rx>=r||cy+ry<=t||cy-ry>=b)return false;
+    x1=Math.min(x1,cx-rx);y1=Math.min(y1,cy-ry);
+    x2=Math.max(x2,cx+rx);y2=Math.max(y2,cy+ry);
+    return true;
+   };
+   const hanging=!!string&&hits(string.start+string.span/2,0,string.span/2+80,string.sag+120);
+   const list=[];
+   for(const p of plans){
+    const {ax,ay,ox,oy,small}=p;
+    // Bounds include the full reach of the glow at the instant of a win.
+    const size=Math.max(2.4,Math.min(ax,ay)*(small?9:7.1))*12+2;
+    const bulbs=p.bulbs.filter(([[u,v]])=>hits(ox+u*ax,oy+v*ay,size,size));
+    const smoke=p.smoke.filter(([[u,v,k]])=>hits(ox+(u+40*k)*ax,oy+(v-74*k)*ay,140*k*ax+2,120*k*ay+2));
+    const panes=p.panes.filter(([a])=>hits(ox+a.x*ax,oy+a.y*ay,(1.61*a.w+5)*ax+2,(1.05*a.h+5)*ay+2));
+    if(bulbs.length||smoke.length||panes.length)list.push({ax,ay,ox,oy,small,bulbs,smoke,panes});
+   }
+   if(sparse&&!list.length&&!hanging)continue;
+   let layer=layers[index];
+   if(!layer){
+    const c=index?document.createElement('canvas'):surface;
+    if(index)surface.before(c);
+    layer=layers[index]={canvas:c,context:c.getContext('2d')};
+   }
+   // Trim each tile to the occupied region, keeping four edges on the
+   // integer physical grid even when the browser uses fractional scaling.
+   const left=sparse?Math.max(x,Math.floor(x1*px)):x;
+   const top=sparse?Math.max(y,Math.floor(y1*py)):y;
+   const cw=sparse?Math.min(x+tw,Math.ceil(x2*px))-left:tw;
+   const ch=sparse?Math.min(y+th,Math.ceil(y2*py))-top:th;
+   const c=layer.canvas;
+   c.style.cssText='position:absolute;display:block;inset:auto;pointer-events:none;left:'+left/px+'px;top:'+top/py+'px;width:'+cw/px+'px;height:'+ch/py+'px';
+   if(c.width!==cw)c.width=cw;
+   if(c.height!==ch)c.height=ch;
+   layer.list=list;layer.hanging=hanging;layer.x=left;layer.y=top;
+   index++;
+  }
+  while(layers.length>index){
+   const c=layers.pop().canvas;c.width=c.height=1;
+   if(c!==surface)c.remove();else c.style.display='none';
+  }
+ }
  function layout(){
-  const box=view.getBoundingClientRect(),r=surface.getBoundingClientRect();
+  const box=view.getBoundingClientRect(),r=sky.getBoundingClientRect();
+  const safe=q('.cabinet').getBoundingClientRect(),logo=q('.logo').getBoundingClientRect();
+  const d=canvasDensity(),soundLeft=el('sound').getBoundingClientRect().left;
+  const key=[d,r.width,r.height,box.width,box.height,box.left,box.top,safe.left,safe.top,
+             safe.width,safe.height,logo.right,logo.top,soundLeft].join('/');
+  if(r.width<1||r.height<1||key===layoutKey)return;
+  layoutKey=key;
   w=r.width;h=r.height;
-  if(!w||!h)return;
-  const d=Math.min(devicePixelRatio||1,2,Math.sqrt(1760000/(w*h)));
-  surface.width=Math.round(w*d);surface.height=Math.round(h*d);
-  px=surface.width/w;py=surface.height/h;
+  px=Math.round(w*d)/w;py=Math.round(h*d)/h;
+  sprites(d);
   const s=box.height/H;
   plans=[];
   if(roofs.matches||split.matches){
    const cw=box.width-W*s;
-   buildPlan(box,'center',s,s,box.left+cw*(roofs.matches ? .34:.5),box.top);
-   buildPlan(box,'left',s,s,box.left,box.top);
-   buildPlan(box,'right',s,s,box.left+cw,box.top);
+   buildPlan(box,'center',s,s,box.left+cw*(roofs.matches ? .34:.5),box.top,safe);
+   buildPlan(box,'left',s,s,box.left,box.top,safe);
+   buildPlan(box,'right',s,s,box.left+cw,box.top,safe);
   }else{
    const sy=fitWidth.matches?s:Math.max(s,box.width/W);
-   buildPlan(box,'single',box.width/W,sy,box.left,box.top+.40*(box.height-H*sy));
+   buildPlan(box,'single',box.width/W,sy,box.left,box.top+.40*(box.height-H*sy),safe);
   }
   string=null;
   if(roofs.matches){
    const l=lane.getBoundingClientRect(),k=l.height/H;
-   buildPlan(l,'lane',k,k,l.left+(l.width-W*k)/2,l.top);
-   const space=q('.logo').getBoundingClientRect().top;
+   buildPlan(l,'lane',k,k,l.left+(l.width-W*k)/2,l.top,safe);
+   const space=logo.top;
    string={start:0,span:w,sag:Math.min(space*.46,w*.17,76),n:Math.round(w/Math.max(31,Math.min(56,w/11))),r:Math.max(3,Math.min(w/99,5.6))};
   }else if(w/h>=1.15){
-   const start=Math.max(q(".logo").getBoundingClientRect().right+4,w*.687);
-   const soundLeft=el("sound").getBoundingClientRect().left;
+   const start=Math.max(logo.right+4,w*.687);
    const span=Math.min(w*.938,soundLeft+12)-start;
    if(span>97)string={start,span,sag:Math.min(.133*h,span*.29),n:Math.max(5,Math.round(span/Math.max(25,h*.046))),r:Math.max(2.8,Math.min(5.5,h*.0061))};
   }
-  draw();
+  prepareLayers();draw();queue();
  }
 
  function illuminate(room,a,small){
@@ -514,22 +580,25 @@ function nightCity(){
  }
  function draw(){
   if(!w||!h)return;
-  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,surface.width,surface.height);
-  ctx.setTransform(px,0,0,py,0,0);
-  for(const p of plans){
-   const {ax,ay,ox,oy}=p;
-   ctx.save();ctx.translate(ox,oy);ctx.scale(ax,ay);
-   for(const [win,a] of p.panes)illuminate(win,a,p.small);
-   for(const [[x,y,s],a,i] of p.smoke)smoke(x,y,s,a,i);
-   ctx.restore();
-   for(const [[x,y],a,i] of p.bulbs)bulb(ox+x*ax,oy+y*ay,Math.max(2.4,Math.min(ax,ay)*(p.small?9:7.1)),a,i,true);
+  for(const layer of layers){
+   ctx=layer.context;
+   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,layer.canvas.width,layer.canvas.height);
+   ctx.setTransform(px,0,0,py,-layer.x,-layer.y);
+   for(const p of layer.list){
+    const {ax,ay,ox,oy}=p;
+    ctx.save();ctx.translate(ox,oy);ctx.scale(ax,ay);
+    for(const [win,a] of p.panes)illuminate(win,a,p.small);
+    for(const [[x,y,s],a,i] of p.smoke)smoke(x,y,s,a,i);
+    ctx.restore();
+    for(const [[x,y],a,i] of p.bulbs)bulb(ox+x*ax,oy+y*ay,Math.max(2.4,Math.min(ax,ay)*(p.small?9:7.1)),a,i,true);
+   }
+   if(layer.hanging)hangingLights();
+   ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
   }
-  if(string)hangingLights();
-  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
  }
  const interval=1000/24;
  function queue(){
-  if(!frame&&!document.hidden&&!dialog.open&&!reduced.matches)frame=requestAnimationFrame(tick);
+  if(layers.length&&!frame&&!document.hidden&&!dialog.open&&!reduced.matches)frame=requestAnimationFrame(tick);
  }
  function tick(stamp){
   frame=0;
@@ -546,12 +615,15 @@ function nightCity(){
   frame=0;last=null;due=0;
   if(!document.hidden){draw();queue()}
  }
- window.addEventListener('resize',layout,{passive:true});
- window.visualViewport?.addEventListener('resize',layout,{passive:true});
+ window.addEventListener('rkresize',layout);
+ if(typeof ResizeObserver==='function'){
+  const observer=new ResizeObserver(layout);
+  observer.observe(sky);observer.observe(q('.cabinet'));
+ }else window.addEventListener('resize',layout,{passive:true});
  reduced.addEventListener?.('change',resume);
  document.addEventListener('visibilitychange',resume);
  dialog.addEventListener('close',resume);
- layout();queue();
+ layout();
  return {celebrate(){if(!reduced.matches)burst=time}};
 }
 let city;
@@ -720,7 +792,8 @@ const foley=(()=>{
 function makePortrait(){
  const canvas=el('kitten'),skin=el('fur'),ctx=canvas.getContext('2d',{alpha:true});
  const PI=Math.PI,rad=PI/180,clamp=x=>Math.min(1,Math.max(0,x));
- let live=false,paintLast=null,quality=0,model=null;
+ let live=false,paintLast=null,quality=0,qualityY=0,model=null;
+ canvas.style.aspectRatio='1654 / 1632';
  function surface(w,h){
    const b=document.createElement('canvas');b.width=w;b.height=h;return b
  }
@@ -854,7 +927,8 @@ function makePortrait(){
 
  let bellA=0,bellV=0;
  function draw(pose){
-   paintLast=pose;if(!live)return;
+   paintLast=pose;
+   if(!live||!quality||document.hidden||window.diorama?.active)return;
    const {t,dt,sightX,sightY,neckX,neckY,tilt,pleased,point,win,play,bat,jump,wind,land,blink,breath,m,p,r,flickTime,earSide,anticipate}=pose;
    const c=ctx,M=model, wave=Math.max(pleased,bat,point);
    const sin=Math.sin;
@@ -867,7 +941,7 @@ function makePortrait(){
    const hx=neckX*9, hy=neckY*7;
    const joy=Math.max(win,pleased);
    c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,canvas.width,canvas.height);
-   c.setTransform(quality,0,0,quality,200*quality,198*quality);
+   c.setTransform(quality,0,0,qualityY,200*quality,198*qualityY);
    const shadow=(x,y,w,alpha)=>{
      c.save();c.translate(x,y);c.scale(w,36);
      oval(c,0,0,1,1,gradient(c,0,0,1,[[0,'rgba(44,14,24,'+alpha+')'],[1,'rgba(44,14,24,0)']]));
@@ -970,22 +1044,41 @@ function makePortrait(){
    foreleg(false,play);foreleg(true,wave)
  }
  function fitCanvas(){
-   const w=Math.min(1040,Math.max(360,Math.round((plush.offsetWidth||290)*1.24*Math.max(1.7,devicePixelRatio||1))));
-   if(canvas.width!==w||!quality){
-     quality=w/1654;canvas.width=w;canvas.height=Math.round(1632*quality);
+   if(!live||document.hidden||window.diorama?.active)return;
+   // CSS layout sizes exclude the temporary entrance transform of a dialog.
+   const css=getComputedStyle(canvas),dpr=canvasDensity();
+   const w=Math.round(parseFloat(css.width)*dpr),h=Math.round(parseFloat(css.height)*dpr);
+   if(!w||!h)return;
+   if(canvas.width!==w||canvas.height!==h||!quality){
+     if(canvas.width!==w)canvas.width=w;
+     if(canvas.height!==h)canvas.height=h;
+     ctx.imageSmoothingEnabled=true;
+     ctx.imageSmoothingQuality='high';
+     quality=w/1654;qualityY=h/1632;
      if(paintLast)draw(paintLast)
    }
  }
+ // Keep the full-resolution source fragments in their native atlas space.
+ // Only assemble the fallback on devices that actually need it.
  function init(){
-   if(live||!skin.naturalWidth)return;
+   if(document.hidden||!skin.naturalWidth||window.diorama?.active||
+      document.documentElement.classList.contains('plush-loading')||
+      (dialog.open&&!dialog.contains(plush)))return;
+   if(live){fitCanvas();return}
    try{
-     model=assemble();fitCanvas();live=true;
-     if(paintLast)draw(paintLast);plush.classList.add('rigged');
-     if(typeof ResizeObserver==='function')new ResizeObserver(fitCanvas).observe(plush);
-     else window.addEventListener('resize',fitCanvas)
+     model=assemble();live=true;fitCanvas();plush.classList.add('rigged');
+     if(typeof ResizeObserver==='function')new ResizeObserver(fitCanvas).observe(canvas);
+     else window.addEventListener('resize',fitCanvas);
    }catch(e){live=false;console.error(e)}
  }
- skin.addEventListener('load',init,{once:true});if(skin.complete)init();
+ skin.addEventListener('load',init,{once:true});
+ window.addEventListener('rkresize',fitCanvas);
+ document.addEventListener('visibilitychange',init);
+ dialog.addEventListener('close',init);
+ if(typeof MutationObserver==='function'){
+   new MutationObserver(init).observe(document.documentElement,{attributes:true,attributeFilter:['class']});
+ }
+ if(skin.complete)init();
  return draw
 }
 
@@ -1125,7 +1218,7 @@ const pending=[];
 let waveStart=-1e4;
 const visual=window.rooftop={
  state:'',lift:1,urgent:-1,sand:0,locked:-1,opening:null,rattle:-1e4,swap:null,impact:-1e4,pose:null,flash:[-1e4,-1e4,-1e4],prize:null,
- foley,done:[false,false,false],double:false,get meta(){return meta},
+ foley,preview:-1,done:[false,false,false],double:false,get meta(){return meta},
  get moving(){return busy},get reduced(){return reduced.matches},
  get mode(){return screen},get wave(){return waveStart},
  get tilt(){return reduced.matches?[0,0]:tilt}
@@ -1305,7 +1398,7 @@ function unlockDoor(btn){
  if(reduced.matches||document.hidden)return;
  const shade=document.createElement('span');shade.className='opening';
  const opening=visual.opening={floor:Number(btn.dataset.floor),t:0};
- shade.innerHTML='<i></i><i></i><b class="latch"></b>';
+ shade.innerHTML='<i></i><i></i>'+latch;
  q('.rack',btn).appendChild(shade);
  foley('land');note(880,.04,.12,.021);
  clock(530,t=>{
@@ -1355,7 +1448,13 @@ plush.addEventListener('click',e=>{if(!e.detail||!window.PointerEvent)pat()});
 function createRows(){
  for(let f=0;f<3;f++){
   const btn=document.createElement('button');btn.className='floor';btn.dataset.floor=String(f);
-  btn.innerHTML='<span class="rack"><span class="plate">'+(3-f)+'</span>'+Array(3).fill('<span class="place"><i class="art"></i></span>').join('')+'<span class="flash"><span class="beam"></span></span><span class="shutter"></span></span><span class="ticket"></span>';
+  btn.innerHTML='<span class="rack"><span class="plate">'+(3-f)+'</span>'+Array(3).fill('<span class="place">'+art('A')+'</span>').join('')+'<span class="flash"><span class="beam"></span></span><span class="shutter"></span></span><span class="ticket"></span>';
+  btn.setAttribute('aria-keyshortcuts',String(3-f));
+  const preview=on=>{visual.preview=on&&!busy&&!dialog.open&&btn.getAttribute('aria-disabled')!=='true'?f:-1};
+  btn.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')preview(true)});
+  btn.addEventListener('pointerleave',()=>preview(false));
+  btn.addEventListener('focus',()=>preview(btn.matches(':focus-visible')));
+  btn.addEventListener('blur',()=>preview(false));
   btn.onclick=()=>request(f);rooms.appendChild(btn)
  }
 }
@@ -1395,6 +1494,14 @@ function coach(){
  if(history.length>d.par+2)return 'Нужна помощь? Покажу следующий ход.';
  return d.double?'В конце справа нужен ключ, слева — '+names[d.goal[10]]+'.':'Расставь вещи как на вывесках справа. Смотри на огоньки!';
 }
+// The level in the upper triangle is proportional to the square root of the
+// remaining fraction. The lower chamber receives exactly the missing area.
+function hourglass(amount){
+ const h=Math.round(23*Math.sqrt(amount)),w=Math.round(17*Math.sqrt(amount));
+ const top='M32 39L'+(32-w)+' '+(39-h)+'H'+(32+w)+'Z';
+ const bottom='M15 64L'+(32-w)+' '+(41+h)+'H'+(32+w)+'L49 64Z';
+ return '<svg class="sand" viewBox="0 0 64 80" aria-hidden="true"><use href="#rk-hourglass"/><path d="'+top+bottom+'" fill="#ffea6d"/></svg>';
+}
 function drawTarget(order,r,g){
  const equal=g[0]===g[1]&&g[0]===g[2],matches=[...r].filter((c,i)=>c===g[i]).length;
  order.classList.toggle('mixed',!equal);
@@ -1407,6 +1514,7 @@ function paint(){
  el("board").classList.toggle("multi",[0,1,2].some(f=>new Set(row(d.goal,f)).size>1));
  el('board').classList.toggle('intro',!day&&!level&&!best[0]);
  el('board').classList.toggle('double',!!d.double);
+ el('number').parentNode.toggleAttribute('data-daily',day);
  el('modeName').textContent=day?'Рейс':'Уровень';
  el('num').textContent=day?resetClock():level+1;
  el('total').textContent=day?'':'/ '+levels.length;
@@ -1430,13 +1538,21 @@ function paint(){
   const items=btn.querySelectorAll('.place');
   for(let i=0;i<3;i++){
    items[i].classList.toggle('correct',r[i]===g[i]);
-   const item=items[i].firstElementChild;item.className='art '+r[i];item.style.visibility='visible';
+   const item=items[i].firstElementChild;item.style.visibility='visible';
+   if(!item.classList.contains(r[i])){
+    item.className='art '+r[i];
+    item.querySelector('use').setAttribute('href','#rk-'+r[i]);
+   }
   }
-  q('.shutter',btn).innerHTML=locked?'<span class="latch"></span><strong>Собери '+(3-d.lock.by)+'-й этаж</strong>':'';
+  q('.shutter',btn).innerHTML=locked?latch+'<strong>Собери '+(3-d.lock.by)+'-й этаж</strong>':'';
   drawTarget(q('.ticket',btn),r,g);
-  if(urgent)btn.style.setProperty('--sand',Math.max(0,1-history.length/d.fragile.limit));
-  if(urgent)q('.ticket',btn).insertAdjacentHTML('beforeend','<span class="deadline"><i class="sand"></i>'+'<svg class="icon" viewBox="0 0 24 24"><path d="M5 3h14M5 21h14M7 3v5l5 4 5-4V3M7 21v-5l5-4 5 4v5"/></svg>'+Math.max(0,d.fragile.limit-history.length)+'</span>');
+  if(urgent){
+   const left=Math.max(0,d.fragile.limit-history.length),amount=left/d.fragile.limit;
+   btn.style.setProperty('--sand',amount);
+   q('.ticket',btn).insertAdjacentHTML('beforeend','<span class="deadline">'+hourglass(amount)+left+'</span>');
+  }
  }
+ visual.preview=-1;
  visual.state=state;visual.lift=at;visual.double=!!d.double;
  visual.locked=flags.open?-1:d.lock.floor;
  visual.urgent=flags.delivered?-1:d.fragile.floor;
@@ -1499,7 +1615,7 @@ function request(f,back=false){
  change(back?Number(history.at(-1)):f,back);
 }
 async function change(f,back){
- busy=true;cue=-1;undoHint=false;
+ visual.preview=-1;busy=true;cue=-1;undoHint=false;
  const before=state,j=rooms.children[f],wasLocked=!flags.open;
  const updated=back?history.slice(0,-1):history+String(f);
  const next=replay(data(),updated);
@@ -1553,7 +1669,7 @@ el('hint').onclick=()=>{
  cue=Number(r[0]);paint();save();foley('hint');window.diorama?.react('react_hint');kitten.act('focus',rooms.children[cue].querySelector('.plate'));
  playMotion(rooms.children[cue],[{transform:'translateX(0)'},{transform:'translateX(1%)'},{transform:'translateX(0)'}],260);
 };
-function badge(n){return [1,2,3].map(i=>'<i aria-hidden="true" class="art S'+(i<=n?'':' off')+'"></i>').join('')}
+function badge(n){return [1,2,3].map(i=>art('S',i>n)).join('')}
 function modal(kind,content,close=true){
  bringHome();
  screen=kind;dialog.className=kind;
@@ -1953,7 +2069,7 @@ function help(){
  '<div class="rule">'+art('A')+'<span>На вывеске справа виден заказ. Одна картинка означает три одинаковые вещи. Для разных вещей важен <b>порядок слева направо</b>.</span></div>'+
  '<div class="rule">'+art('K')+'<span>Собери все заказы и оставь ключ в лифте. За первую победу на уровне или в рейсе дня получишь <b>ключ для крыши</b>.</span></div>'+
  '<div class="rule">'+art('S')+'<span>Уложись в цель для трёх звёзд. До трёх лишних ходов — две. Подсказки бесплатны.</span></div>'+
- '<div class="rulesNote">'+keys+'<p class="aside">Нажми на Плюша, чтобы его погладить.</p><a class="guide-link" href="review.html" target="_blank" rel="noopener">Правила в картинках</a> · <a class="guide-link" href="plush.html?v=22" target="_blank" rel="noopener">Плюш в 3D</a></div><div class="buttons"><button data-main data-do="close" class="control gold">Понятно</button></div></div>');
+ '<div class="rulesNote">'+keys+'<p class="aside">Нажми на Плюша, чтобы его погладить.</p><a class="guide-link" href="review.html" target="_blank" rel="noopener">Правила в картинках</a> · <a class="guide-link" href="plush.html?v=23" target="_blank" rel="noopener">Плюш в 3D</a></div><div class="buttons"><button data-main data-do="close" class="control gold">Понятно</button></div></div>');
 }
 function showDaily(){
  if(busy)return;
@@ -1965,7 +2081,7 @@ function showDaily(){
  const glyph=i=>'<svg class="prize" viewBox="'+['55 -19 158 158','610 84 158 158','401 -35 172 172'][i]+'" aria-hidden="true">'+(i===0?defs:'')+prizes[i]+'</svg>';
  const current=won?'Сегодня ключ уже у Плюша. Можно улучшить результат.':'Выполни все заказы и получи ключ. Возвращайся каждый день, чтобы продлить серию.';
  const label=started?'Продолжить рейс':won?'Играть ещё':'Начать рейс';
- modal('daily','<div class="sheet"><h2 class="padded" id="modalTitle">Ежедневный рейс</h2><div class="streak"><span class="art S"></span>'+n+' '+word(n,'день','дня','дней')+' подряд</div><p>'+current+'</p><div class="trophyCase">'+gifts.map(([day,name],i)=>'<div class="trophy '+(meta.longest>=day?'won':'')+'">'+glyph(i)+'<b>'+(meta.longest>=day?'✓ ':'')+day+' '+word(day,'день','дня','дней')+'</b><span>'+name+'</span></div>').join('')+'</div><p class="aside">'+(prize?'Украшения остаются на крыше, даже если серия прервётся.':'Вся коллекция уже на крыше!')+'</p><div class="clock">До нового задания <strong id="countdown">'+resetClock()+'</strong></div><p class="aside">Новый рейс в 03:00 МСК · Цель '+moves(target.par)+(daySave.best?' · Рекорд '+daySave.best:'')+'</p><div class="buttons"><button data-do="startDay" data-main class="control gold">'+label+'</button></div>'+(isDaily?'<button class="link" data-do="story">Вернуться к уровням</button>':'')+'</div>');
+ modal('daily','<div class="sheet"><h2 class="padded" id="modalTitle">Ежедневный рейс</h2><div class="streak">'+art('S')+n+' '+word(n,'день','дня','дней')+' подряд</div><p>'+current+'</p><div class="trophyCase">'+gifts.map(([day,name],i)=>'<div class="trophy '+(meta.longest>=day?'won':'')+'">'+glyph(i)+'<b>'+(meta.longest>=day?'✓ ':'')+day+' '+word(day,'день','дня','дней')+'</b><span>'+name+'</span></div>').join('')+'</div><p class="aside">'+(prize?'Украшения остаются на крыше, даже если серия прервётся.':'Вся коллекция уже на крыше!')+'</p><div class="clock">До нового задания <strong id="countdown">'+resetClock()+'</strong></div><p class="aside">Новый рейс в 03:00 МСК · Цель '+moves(target.par)+(daySave.best?' · Рекорд '+daySave.best:'')+'</p><div class="buttons"><button data-do="startDay" data-main class="control gold">'+label+'</button></div>'+(isDaily?'<button class="link" data-do="story">Вернуться к уровням</button>':'')+'</div>');
 }
 function victory(){
  const count=history.length,v=grade(count,data().par),next=firstUnfinished(),day=runDay!==null;
@@ -2246,7 +2362,7 @@ document.addEventListener('keydown',e=>{
 
 begin(level,true,saved.playingDay===today()&&meta.last!==today()?today():null);
 if(window.WebGL2RenderingContext&&location.protocol!=='file:'){
- import('./scene/diorama.js?v=22').catch(e=>{
+ import('./scene/diorama.js?v=23').catch(e=>{
   document.documentElement.classList.remove('plush-loading');
   console.warn('Запущена облегчённая сцена',e);
  });

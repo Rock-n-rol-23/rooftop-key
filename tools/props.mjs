@@ -59,7 +59,7 @@ function oval(x,y,z,u,v,w,c,rx=0,ry=0,rz=0,segs=16){
 function ring(x,y,z,R,r,c,rx=0,ry=0,rz=0,segs=26,tube=8){
   include(new T.TorusGeometry(R,r,tube,segs),c,tr(x,y,z,rx,ry,rz));
 }
-function extrude(s,depth,bevel,c,m,segs=5){
+function extrude(s,depth,bevel,c,m,segs=8){
   const g=new T.ExtrudeGeometry(s,{depth,steps:1,bevelSegments:3,bevelSize:bevel,bevelThickness:bevel,curveSegments:segs});
   include(g.translate(0,0,-depth/2),c,m);
 }
@@ -89,7 +89,7 @@ function plant(){
     [-.136,.343,0xe88132],[-.068,.35,0xf8a340],[-.052,.348,0xffd66b],
     [-.046,.34,0xffdf7a],[-.044,.32,0xffb03f],[-.049,.307,0xce602a],[-.058,.301,0x71352c],
     [-.067,.296,0x39161e],[-.066,.262,0x6f3a29],[-.049,.175,0x442127],[-.042,.002,0x29121a]
-  ],40);
+  ],64);
   for(let i=0;i<15;i++){
     let a=i*2.39,r=.217+.044*cos(i*7.7);
     oval(sin(a)*r,-.06,cos(a)*r,.027,.014,.021,i%3?0x733727:0xb16034,0,a,a,7);
@@ -106,7 +106,7 @@ function plant(){
     const forward=V(sin(a),0,cos(a)),right=V(cos(a),0,-sin(a));
     const axis=forward.clone().multiplyScalar(dist).add(V(0,high,0)).normalize();
     const out=right.clone().cross(axis).normalize();
-    surface(12,10,(ph,f)=>{
+    surface(16,12,(ph,f)=>{
       let k=.000002+.999996*(1-cos(PI*f))/2;
       const r=w*pow(sin(PI*k),.48)*(1.14-.35*k);
       const rib=cos(ph);
@@ -136,7 +136,7 @@ function record(){
   const grooves=(a,r,j)=>{
     const l=pow(abs(cos(a+.79)),15)*.71;
     const c=mix(0x100c27,cos(a)>.1?0x9b89ca:0x5355b7,l);
-    return shade(c,j%2?1.06:.68);
+    return shade(c,j%2?1.02:.82);
   };
   const tracks=[];
   for(let i=0;i<17;i++)tracks.push([.026+(i%2?.0008:0),.426-i*.015,grooves]);
@@ -145,7 +145,7 @@ function record(){
     [.026,.172,0x11102a],[.031,.163,0x82154c],[.033,.159,0xff85c4],
     [.032,.148,0xff3f98],[.033,.047,0xed1c75],[.034,.036,0xff8abb],[.029,.026,0x4c0a3b],
     [.022,.022,0x0d1026],[-.023,.022,0x0d1026]
-  ],48,tr(0,0,0,PI/2));
+  ],96,tr(0,0,0,PI/2));
   transform=tr(-.015,-.155,-.045,0,.065,.09);
   function card(y1,y2,d,col,z,bevel=.012){
     const s=new T.Shape();
@@ -164,8 +164,8 @@ function record(){
   }
   transform=tr(.03,.02,.168,0,0,-.076);
   const note=(p,n)=>mix(0xb10f5c,0xff469d,.83+n.y*.37+n.z*.16);
-  oval(.186,.202,.013,.087,.07,.044,note,0,0,.38,20);
-  cable([[.245,.232,.012],[.248,.327,.012],[.26,.431,.012],[.28,.441,.012],[.365,.402,.012],[.384,.344,.012],[.375,.31,.012]],.029,note,20,10);
+  oval(.186,.202,.013,.087,.07,.044,note,0,0,.38,28);
+  cable([[.245,.232,.012],[.248,.327,.012],[.26,.431,.012],[.28,.441,.012],[.365,.402,.012],[.384,.344,.012],[.375,.31,.012]],.029,note,28,12);
   oval(.375,.31,.013,.029,.029,.029,note,0,0,0,10);
   fit(['B']);
 }
@@ -202,7 +202,7 @@ function croissant(){
   const breaks=[-.942,-.618,-.266,.253,.61,.94];
   for(let j=0;j<5;j++){
     const a=breaks[j],z=breaks[j+1];
-    surface(24,rows.length-1,(ph,f,k)=>{
+    surface(36,rows.length-1,(ph,f,k)=>{
       const [u0,r,col]=rows[k];
       const u1=(a+z)*.5+(z-a)*.5*u0;
       const u=u1+(.05*sin(ph*2+u1*3.1)+.033*sin(ph-1.6)+.035*sin(ph+.5)*u1)*(1-.9*u1*u1);
@@ -211,7 +211,7 @@ function croissant(){
     });
   }
   for(const s of [-1,1]){
-    surface(18,18,(ph,f)=>{
+    surface(24,20,(ph,f)=>{
       const a=1.55*pow(sin(f*PI*.5),.72);
       const cx=.362-.19*f*f, cy=.032-.14*sin(1.56*f), cz=.145+.14*f;
       const r=.098*pow(sin(PI*(.185+.815*f)),.58)*(1-.42*f)*(1+.067*cos(f*18.6+ph));
@@ -232,9 +232,9 @@ function key(){
   for(let i=-1;i<=1;i++){
     const a=i*PI/2;
     const x=.152*sin(a),y=.246+.166*cos(a);
-    ring(x,y,0,.135,.062,(p,n)=>mix(brass,rim,.15+.66*abs(n.z)),0,0,0,32,12);
-    ring(x,y,.056,.136,.013,gold,0,0,0,30,7);
-    ring(x,y,.046,.16,.01,0xffd75d,0,0,0,31,6);
+    ring(x,y,0,.135,.062,(p,n)=>mix(brass,rim,.15+.66*abs(n.z)),0,0,0,48,14);
+    ring(x,y,.056,.136,.013,gold,0,0,0,48,8);
+    ring(x,y,.046,.16,.01,0xffd75d,0,0,0,48,8);
   }
   profile([
     [-.666,.003,0x692619],[-.666,.052,0xab591b],[-.675,.058,0xf8a927],[-.671,.066,rim],
@@ -243,11 +243,11 @@ function key(){
     [-.443,.076,gold],[-.101,.076,gold],[-.089,.075,patina],[-.081,.089,brass],
     [-.077,.107,rim],[-.053,.124,gold],[-.032,.122,brass],[-.014,.104,gold],
     [-.007,.086,patina],[.008,.109,brass],[.051,.119,rim],[.09,.075,brass],[.24,.058,gold],[.24,.003,brass]
-  ],24);
+  ],32);
   for(let i=-1;i<=1;i+=2){
     oval(i*.089,.045,.009,.054,.056,.054,gold);
     oval(i*.005,.242,i*.042,.125,.129,.054,brass,0,0,0,20);
-    ring(0,.242,.091*i,.092,.019,rim,0,0,0,18,8);
+    ring(0,.242,.091*i,.092,.019,rim,0,0,0,32,8);
     include(new T.IcosahedronGeometry(.095,0), (p,n)=>mix(0x006eab,0x54f7ff,.27+n.y*.57+abs(n.z)*.31),tr(0,.242,.111*i,0,0,.41));
     for(let s=0;s<6;s++)oval(.094*sin(s*PI/3),.242+.094*cos(s*PI/3),.11*i,.018,.018,.019,rim,0,0,0,8);
   }
@@ -279,7 +279,7 @@ const io=new NodeIO().registerExtensions([KHRDracoMeshCompression]).registerDepe
  'draco3d.encoder':await draco3d.createEncoderModule(), 'draco3d.decoder':await draco3d.createDecoderModule()
 });
 if(process.env.PREVIEW)fs.writeFileSync('geometries.json',JSON.stringify(meshes));
-await doc.transform(draco({method:'edgebreaker',quantizePosition:13,quantizeNormal:10,encodeSpeed:4,decodeSpeed:8}));
+await doc.transform(draco({method:'edgebreaker',quantizePosition:15,quantizeNormal:12,quantizeTexcoord:14,encodeSpeed:4,decodeSpeed:8}));
 await io.write(file,doc);
 const check=await io.read(file);
 for(let node of check.getRoot().listNodes()){

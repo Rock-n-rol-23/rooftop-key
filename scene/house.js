@@ -9,11 +9,11 @@ const PI = Math.PI, {sin,cos,exp,pow,min,max} = Math;
 const v = (x,y,z)=>new T.Vector3(x,y,z);
 const color = c=>new T.Color(c);
 const smooth = x=>{x=max(0,min(1,x));return x*x*(3-2*x)};
-const rect = (w,h,d,x,y,z,r=0)=> (r ? new RoundedBoxGeometry(w,h,d,1,r) :
+const rect = (w,h,d,x,y,z,r=0)=> (r ? new RoundedBoxGeometry(w,h,d,r>=.02?2:1,r) :
  new T.BoxGeometry(w,h,d)).translate(x,y,z);
-const globe = (x,y,z,w,h=w,d=w)=>new T.SphereGeometry(1,w<.025?6:w<.05?8:10,w<.032?4:6).scale(w,h,d).translate(x,y,z);
-const shaft = (x,y,z,r,h,rt=r)=>new T.CylinderGeometry(rt,r,h,max(rt,r)<.028?7:10).translate(x,y,z);
-function wire(points,r,steps=12,sides=r<.011?4:6){
+const globe = (x,y,z,w,h=w,d=w)=>new T.SphereGeometry(1,w<.016?7:w<.032?10:w<.05?14:20,w<.016?4:w<.032?6:w<.05?8:12).scale(w,h,d).translate(x,y,z);
+const shaft = (x,y,z,r,h,rt=r)=>new T.CylinderGeometry(rt,r,h,max(rt,r)<.028?10:max(rt,r)<.044?14:20).translate(x,y,z);
+function wire(points,r,steps=16,sides=r<.011?5:8){
  const p=points.map(a=>v(...a));
  const line=p.length===2?new T.LineCurve3(...p):new T.CatmullRomCurve3(p);
  return new T.TubeGeometry(line,p.length===2?1:steps,r,sides,false);
@@ -61,20 +61,14 @@ function texture(w,h,paint,repeat=false){
  tex.needsUpdate=true;
  return tex;
 }
-// Deterministic quarter-sawn oak. Bands follow the contour rather than
-// stretching across the radiused moulding or clipping at the joints.
-function oakMap(){
- let seed=1209;
- const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)-.5;
- return texture(384,96,(x,y)=>{
-  const u=x*2*PI,w=y*2*PI;
-  const grain=w+.075*sin(u*2+sin(w*4))+.09*sin(u*3+w*2)+
-   .13*sin(3*w+u)*pow(.5+.5*cos(u*3.0),5);
-  const whorl=sin(10*grain+1.2*sin(17*grain-u));
-  const fine=pow(.5+.5*sin(grain*31+2*sin(6*grain)),3);
-  const light=whorl*12+sin(7*grain)*6+fine*25+rand()*22;
-  return [169+light,89+light*.83,47+light*.59];
- },true);
+// Keep the grain out of the startup path — it is encoded once alongside
+// the room atlas. Read these images lazily, including on replay in 2D mode.
+function artwork(stem,tiled=false){
+ if(typeof document==='undefined')return null;
+ const map=new T.TextureLoader().load('assets/'+stem+'.webp?v=23',()=>window.diorama?.refresh?.());
+ map.colorSpace=T.SRGBColorSpace;
+ if(tiled)map.wrapS=map.wrapT=T.RepeatWrapping;
+ return map;
 }
 function surface(nx,ny,sample){
  const g=new T.PlaneGeometry(1,1,nx,ny),pos=g.attributes.position,uv=g.attributes.uv;
@@ -99,7 +93,7 @@ function ledge(w,base,offset,depth=.48){
   const glow=exp(-pow((d-.11)/.099,2));
   const c=color(0xffe6c6).multiplyScalar(f*ao);
   c.r*=1.08+glow*.84;c.g*=1+glow*.72;c.b*=.98+glow*.18;
-  return [(u-.5)*w,base+h,z,c,u*.94+offset,.33*t+.5*offset];
+  return [(u-.5)*w,base+h,z,c,u*3.1+offset,.69*t+.5*offset];
  });
 }
 function wall(row){
@@ -110,7 +104,10 @@ function wall(row){
   const pool=exp(-pow((d-.07)/.123,2)-pow((t-.702)/.26,2));
   const c=color(0xfff2ee).multiplyScalar(ao*.95);
   c.r+=pool*2.7;c.g+=pool*1.6;c.b+=pool*.36;
-  return [(u-.5)*3.2,k-.425+t*.96,-.48,c,.125+u*.75,(2-row+.2+t*.78)/3];
+  // Source offset 0.125 × 1254 − 115 px after cropping. Each strip
+  // keeps the exact source texel pitch and a gutter for trilinear sampling.
+  const U=(41.75+940.5*u)/1024,V=1-(2+row*340+334.4-326.04*t)/1024;
+  return [(u-.5)*3.2,k-.425+t*.96,-.48,c,U,V];
  });
 }
 function material(name,opts,basic=false){
@@ -140,7 +137,7 @@ function restoreBatches(source,groups,materials){
   parts.push({parent,mat,g,gain});
  });
  // A truncated or mismatched asset falls back before adding any meshes.
- if(parts.length!==27)return false;
+ if(parts.length!==25)return false;
  for(const {parent,mat,g,gain} of parts){
   const finish=gain===1?mat:mat.clone();
   if(gain!==1)finish.color.multiplyScalar(gain);
@@ -159,20 +156,16 @@ export function createHouse(source){
  const home=child(group,'Oak rooms'),tower=child(group,'Lift well'),
        car=child(tower,'Brass car'),pair=child(car,'Second berth'),
        light=child(car,'Filament');
- const wood=material('Quarter-sawn oak',{map:oakMap(),roughness:.56,metalness:.055,envMapIntensity:.22});
+ const wood=material('Quarter-sawn oak',{map:artwork('oak',true),roughness:.56,metalness:.055,envMapIntensity:.22});
  const bronze=material('Antique brass',{roughness:.29,metalness:.72,envMapIntensity:1.04,emissive:0x341506});
  const dark=material('Burnished hardware',{metalness:.33,roughness:.6,envMapIntensity:.38});
  const painted=material('Carved oak shadow',{roughness:.74,metalness:.02,envMapIntensity:.17});
  const emit=material('Warm enamel',{toneMapped:false},true);
  const glass=material('Glass: window reflections',{roughness:.14,metalness:.07,envMapIntensity:1.1,
   transparent:true,depthWrite:false,opacity:.2,side:T.DoubleSide,forceSinglePass:true});
- let atlas=null;
- if(typeof document!=='undefined'){
-  atlas=new T.TextureLoader().load('assets/rooms.webp');
-  atlas.colorSpace=T.SRGBColorSpace;
- }
+ const atlas=artwork('walls-pot');
  const tapestry=material('Wallpaper · baked bounce light',{map:atlas,toneMapped:false},true);
- const mask=texture(96,96,(u,t)=>{
+ const mask=texture(128,128,(u,t)=>{
   const r=Math.hypot(u-.5,t-.5)*2;
   const a=pow(max(0,1-r),2);
   return [255,163+67*a,53+83*pow(a,2),255*a];
@@ -182,13 +175,23 @@ export function createHouse(source){
     depthWrite:false,toneMapped:false},true);
  }
  const flare=halo('Lift lamp pool',.72);
- const lamps=Array.from({length:3},(_,i)=>halo('Sconce pool '+i,.57));
+ // All room halos use one batch. Choose the storey per vertex, so
+ // recovering from a lock or finishing one room cannot brighten its neighbours.
+ const sconces=halo('Sconce pools',1),lamps=new Float32Array(3).fill(.57);
+ sconces.customProgramCacheKey=()=> 'rk-sconces-v23';
+ sconces.onBeforeCompile=shader=>{
+  shader.uniforms.roomLamp={value:lamps};
+  shader.vertexShader='uniform vec3 roomLamp; varying float lampAlpha;\n'+shader.vertexShader.replace(
+   '#include <begin_vertex>', '#include <begin_vertex>\n lampAlpha = roomLamp[int(clamp(floor(1.57-position.y),0.,2.))];');
+  shader.fragmentShader='varying float lampAlpha;\n'+shader.fragmentShader.replace(
+   '#include <map_fragment>', '#include <map_fragment>\n diffuseColor.a *= lampAlpha;');
+ };
  const point=new T.PointLight(0xffad59,.12,1.17,1.84);
  point.name='Warm filament';point.position.set(0,-.116,.07);light.add(point);
  light.position.set(0,.342,.085);
 
  if(!restoreBatches(source?.scene??source, [home,tower,car,pair,light],
-     [wood,bronze,dark,painted,emit,glass,tapestry,flare,...lamps])){
+     [wood,bronze,dark,painted,emit,glass,tapestry,flare,sconces])){
   const room=meshBatch(home),well=meshBatch(tower),lift=meshBatch(car),
        both=meshBatch(pair),bulb=meshBatch(light);
   const gold=0xffce70,copper=0xc07b36,pale=0xffe295,
@@ -248,9 +251,9 @@ export function createHouse(source){
     room(bronze,shaft(x,h-.061,-.09,.061,.009,.066),gold);
     for(const a of [-1,1]) room(bronze,wire([[x+a*.034,h+.045,-.065],
      [x+a*.054,h+.011,-.06],[x+a*.058,h-.047,-.061],[x+a*.053,h-.06,-.062]],.0055,6),gold);
-    room(lamps[i],face(.665,.683,x,h,-.022),0xffdda3);
-    room(lamps[i],face(1.1,1.08,x-.04*s,h-.078,-.414),0xff8a35);
-    room(lamps[i],face(.45,.061,x*.918,y-.397,.129),0xffba39);
+    room(sconces,face(.665,.683,x,h,-.022),0xffdda3);
+    room(sconces,face(1.1,1.08,x-.04*s,h-.078,-.414),0xff8a35);
+    room(sconces,face(.45,.061,x*.918,y-.397,.129),0xffba39);
     // A scattering of ivy leaves climbs one jamb in each room.
     if((i===1?1:-1)===s){
      const sprig=[[1.27*s,.47],[1.188*s,.44],[1.14*s,.407],[1.102*s,.33],[1.074*s,.28]];
@@ -308,11 +311,11 @@ export function createHouse(source){
    well(bronze,shaft(x-.024*s,0,-.09,.023,3),gold);
    well(dark,shaft(rope,0,-.134,.014,3),0x77412e);
    // The rope's highlights follow the actual wrap of the wire.
-   const winding=Array.from({length:214},(_,i)=>{
-    const a=i/213;
+   const winding=Array.from({length:281},(_,i)=>{
+    const a=i/280;
     return [rope+.011*cos(70*PI*a),3*a-1.5,-.134+.011*sin(70*PI*a)];
    });
-   well(bronze,wire(winding,.005,214,3),gold);
+   well(bronze,wire(winding,.005,280,4),gold);
    for(let i=0;i<=6;i++){
     const y=i*.49-1.47;
     well(bronze,rect(.05,.037,.089,x,y,.048,.009),copper);
@@ -357,13 +360,13 @@ export function createHouse(source){
   hood.moveTo(-.47,.246);hood.bezierCurveTo(-.355,.477,.355,.477,.47,.246);
   hood.lineTo(.413,.237);hood.bezierCurveTo(.271,.372,-.271,.372,-.413,.237);
   hood.closePath();
-  const dome=new T.ExtrudeGeometry(hood,{depth:.257,curveSegments:18,bevelEnabled:true,
+  const dome=new T.ExtrudeGeometry(hood,{depth:.257,curveSegments:36,bevelEnabled:true,
    bevelSegments:2,steps:1,bevelThickness:.009,bevelSize:.011});
   lift(bronze,dome.translate(0,0,-.116),0xdda044);
   const arc=[[-.468,.259,.149],[-.335,.363,.149],[-.17,.411,.149],[0,.43,.149],
    [.17,.411,.149],[.335,.363,.149],[.468,.259,.149]];
-  lift(bronze,wire(arc,.016,24),pale);
-  lift(bronze,wire(arc.map(([x,y,z])=>[x*.91,.08+.63*y,z]),.011,18),gold);
+  lift(bronze,wire(arc,.016,40),pale);
+  lift(bronze,wire(arc.map(([x,y,z])=>[x*.91,.08+.63*y,z]),.011,32),gold);
   for(let i=-5;i<=5;i++){
    const t=i/5;
    lift(bronze,globe(t*.4,.382-t*t*.111,.154,.011),gold);
@@ -371,7 +374,7 @@ export function createHouse(source){
   lift(bronze,globe(0,.405,.148,.061,.061,.029),gold);
   lift(dark,globe(0,.405,.165,.045,.045,.028),iron);
   lift(emit,globe(0,.41,.185,.021,.022,.012),0xffcf5a);
-  lift(bronze,wire([[-.193,.385,-.077],[-.17,.44,-.06],[0,.433,-.047],[.17,.44,-.06],[.193,.385,-.077]],.023,8),copper);
+  lift(bronze,wire([[-.193,.385,-.077],[-.17,.44,-.06],[0,.433,-.047],[.17,.44,-.06],[.193,.385,-.077]],.023,16),copper);
 
   // The short filament is suspended on its own pivot, separate from the car.
   bulb(dark,shaft(0,-.029,0,.023,.052),iron);
@@ -423,7 +426,7 @@ export function createHouse(source){
    const target=.56+(done[i] ? .43 : 0);
    const boost=reduced?0:min(1,flash[i]||0);
    const breathing=reduced?0:sin(time*1.52+2.4*i)*.044;
-   lamps[i].opacity+=((target+boost*.68+breathing)-lamps[i].opacity)*(reduced||!h?1:1-exp(-h*12));
+   lamps[i]+=((target+boost*.68+breathing)-lamps[i])*(reduced||!h?1:1-exp(-h*12));
   }
  }
  return {group,layout,update};
