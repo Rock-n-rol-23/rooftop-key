@@ -4,7 +4,7 @@ import * as T from './three.js';
 import {RoundedBoxGeometry} from './three.js';
 import {mergeGeometries} from './three.js';
 
-export function createRoof(createCat) {
+export function createRoof(createCat,foley=()=>{}) {
  const group=new T.Group(),pi=Math.PI,TAU=2*pi,S=Math.sin,C=Math.cos;
  const V=(...xyz)=>new T.Vector3(...xyz),vy=V(0,1,0);
  let seed=3412;const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -71,7 +71,7 @@ export function createRoof(createCat) {
   return g;
  }
  // Far plane: the same painted skyline as the game, with a soft lens and moving curtains of aurora.
- const city=new T.TextureLoader().load('assets/sky-pot.webp?v=23',()=>window.diorama?.roof?.());city.colorSpace=T.SRGBColorSpace;
+ const city=new T.TextureLoader().load('assets/sky-pot.webp?v=24',()=>window.diorama?.roof?.());city.colorSpace=T.SRGBColorSpace;
  const sky=new T.ShaderMaterial({toneMapped:false,depthWrite:false,
   uniforms:{city:{value:city},season:{value:0},sec:{value:0}},
   vertexShader:'varying vec2 tex; void main(){tex=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
@@ -104,6 +104,61 @@ export function createRoof(createCat) {
     col+=silk*wisp*exp(-abs(y)*8.8)*smoothstep(-.072,.009,y);
     col+=vec3(.015,.19,.16)*exp(-abs(y-.15)*4.3);
    }
+   if(season==4){
+    // The downpour belongs to the distant skyline. Keep the guests,
+    // telescope and cat in the dry, in front of the streaks.
+    col*=vec3(.51,.78,1.13);
+    col+=vec3(.04,.155,.245)*smoothstep(.42,1.,uv.y);
+    for(int i=0;i<2;i++){
+     float depth=float(i);
+     vec2 lane=vec2((uv.x-.088*uv.y)*(86.+depth*47.),uv.y*(2.25+depth));
+     float seed=fract(sin(floor(lane.x)*83.9+depth*211.5)*184.2);
+     lane.y+=sec*(1.34+seed*.47)+seed*73.;
+     float dx=abs(fract(lane.x)-.5);
+     float aa=max(.052,fwidth(lane.x)*.64);
+     float tail=fract(lane.y);
+     float rain=(1.-smoothstep(.0,aa,dx))*smoothstep(.0,.022,tail)*(1.-smoothstep(.022,.206,tail));
+     col+=vec3(.28,.48,.61)*rain*(.18+.54*seed);
+    }
+   }
+   if(season==5){
+    // Plum twilight, distant pinpricks of light and two quiet shooting stars.
+    vec2 space=vec2(1.78*uv.x,uv.y);
+    float above=smoothstep(.41,.72,uv.y);
+    vec3 dusk=mix(vec3(.72,.168,.093),vec3(.053,.036,.235),smoothstep(.39,.87,uv.y));
+    col=mix(col*vec3(1.09,.69,.98),dusk*(.73+lum),above*.92);
+    float silk=uv.y-.56-.36*uv.x-.043*sin(uv.x*12.+sec*.09);
+    col+=exp(-85.*silk*silk)*vec3(.17,.084,.28)*smoothstep(.26,.72,uv.y);
+    vec2 grid=space*21.;
+    vec2 cell=floor(grid);
+    vec2 rnd=fract(sin(vec2(dot(cell,vec2(18.53,54.02)),dot(cell,vec2(46.43,28.96))))*1352.);
+    float d=length(fract(grid)-.15-.7*rnd);
+    float sz=.016+.043*pow(rnd.x,4.);
+    float spot=1.-smoothstep(.0,sz+max(.018,fwidth(grid.x)),d);
+    col+=vec3(.91,.81,1.)*above*spot*(.77+.22*sin(sec*1.76+39.*rnd.y));
+    for(int i=0;i<2;i++){
+     float k=float(i),u=fract(.112*sec+k*.5+.12)*4.25;
+     vec2 v=space-vec2(1.79-.86*u-.59*k,.94-.4*u+.114*k);
+     float streak=abs(v.y-.465*v.x);
+     float w=1.-smoothstep(.0,.0051,streak);
+     float head=1.-smoothstep(.0,.017,length(v));
+     float tail=w*smoothstep(-.007,.012,v.x)*(1.-smoothstep(.0,.217,v.x));
+     col+=vec3(.89,.56,.29)*(head+tail)*sin(3.14159*clamp(u,0.,1.));
+    }
+   }
+   if(season==6){
+    // The morning breaks in the east. Keep the silhouette of the painted
+    // roofs and let the light reach the top of the city before the street.
+    float horizon=smoothstep(.415,.66,uv.y);
+    vec3 peach=mix(vec3(1.,.536,.286),vec3(.78,.332,.446),smoothstep(.526,.797,uv.y));
+    vec3 morning=mix(peach,vec3(.184,.369,.734),smoothstep(.696,.987,uv.y));
+    vec2 disk=(uv-vec2(.742,.631))*vec2(1.78,1.);
+    float radius=length(disk);
+    col=col*vec3(1.6,1.04,.768)+vec3(.078,.041,.086);
+    col=mix(col,morning*(.94+.53*lum),.896*horizon);
+    col+=vec3(.82,.489,.156)*exp(-radius*7.49);
+    col+=vec3(.49,.405,.381)*(1.-smoothstep(.043,.047,radius));
+   }
    col*=1.-.84*dot(uv-.5,uv-.5);gl_FragColor=vec4(col,1.);
    #include <colorspace_fragment>
    // Half a display code of spatial dither prevents posterisation. No time
@@ -122,9 +177,9 @@ export function createRoof(createCat) {
   const mask=new T.CanvasTexture(cn);mask.colorSpace=T.NoColorSpace;return mask;
  }
  const blur=radial(),shade=new T.MeshBasicMaterial({color:0x240d28,transparent:true,map:blur,opacity:.95,depthWrite:false});
- // Project all six contact patches in one draw, using the same dimensions
+ // Project all contact patches in one draw, using the same dimensions
  // as the physical bedding, tripod, and paws. All layers share the tabletop.
- const matrix=new T.Matrix4(),shadows=place(group,new T.InstancedMesh(new T.PlaneGeometry(1,1),shade,6));
+ const matrix=new T.Matrix4(),shadows=place(group,new T.InstancedMesh(new T.PlaneGeometry(1,1),shade,7));
  shadows.instanceMatrix.setUsage(T.DynamicDrawUsage);shadows.frustumCulled=false;
  function shadow(x,y,z,w,d,angle=0){
   const c=C(angle),s=S(angle);
@@ -181,6 +236,38 @@ export function createRoof(createCat) {
  group.add(cat.group,friend.group);
  cat.group.scale.setScalar(3.25);friend.group.scale.setScalar(1.76);
  friend.group.position.set(-2.79,floor+.007,.05);friend.group.rotation.y=.27;
+
+ // Recolour only the two ribbon islands and the knot in the 1024² atlas.
+ // The per-actor material keeps the balcony, sleeping guest and bell intact.
+ const sapphire={value:0};
+ cat.group.traverse(mesh=>{
+  if(!mesh.isSkinnedMesh||mesh.material.name!=='Mat_Plush_Body')return;
+  const material=mesh.material,coat=material.onBeforeCompile;
+  const program=material.customProgramCacheKey()+'-sapphire';
+  material.customProgramCacheKey=()=>program;
+  material.onBeforeCompile=(shader,renderer)=>{
+   coat(shader,renderer);
+   shader.uniforms.rkSapphire=sapphire;
+   shader.fragmentShader='uniform float rkSapphire;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    #ifdef USE_MAP
+     vec2 texelPos=vMapUv*1024.;
+     if(rkSapphire>.5 && texelPos.x<371. && texelPos.y>756. && texelPos.y<869.){
+      float sheen=diffuseColor.g;
+      diffuseColor.rgb=vec3(.01,.018,.095)+sheen*vec3(.052,.48,1.96);
+     }
+    #endif
+   `);
+  };
+ });
+ const brooch=layer(0,-.006,.051,cat.sockets.neck);
+ ell(brooch,0,0,-.005,.036,.038,.013,gold,metal,bud);
+ const gem=add(brooch,new T.IcosahedronGeometry(1,0),0x2083ff,enamel,0,0,.007);
+ gem.scale.set(.031,.033,.017);
+ gem.rotation.z=.25;
+ ell(brooch,-.011,.012,.022,.007,.006,.003,0xdcffff,flame);
+ bake(brooch);
+ brooch.visible=false;
 
  // Tufted pillow. Vertex displacement shapes scallops around the cat and a sunk seat.
  const bed=layer(0,floor,0),rim=layer(0,floor,0),quilt=layer(0,floor,0);
@@ -382,9 +469,101 @@ export function createRoof(createCat) {
  vertexShader:'uniform float sec; void main(){vec3 p=position;p.x=(p.x-.5)*16.+.48*sin(sec*.93+p.y*8.);p.y=8.*(fract(p.y-sec*(.063+.08*p.z))-.5);p.z=mix(-4.,2.,p.z);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);gl_PointSize=1.3+3.1*position.z;}',
  fragmentShader:'void main(){float a=1.-smoothstep(.07,.5,length(gl_PointCoord-.5));gl_FragColor=vec4(1.,.98,1.,a*.84);}'});
  const snow=place(group,new T.Points(flakesGeo,flakeMat));snow.frustumCulled=false;
+ // Non-shop rewards share the same material atlas and work with any sky.
+ // The brass stand is anchored to the existing corner of the railing.
+ const nova=layer(-4.67,railY,rz+.14);
+ stem(nova,[0,.04,0],[0,.17,0],.47,mid,metal,.43,10);
+ stem(nova,[0,.17,0],[0,.27,0],.39,pale,metal,.34,10);
+ ell(nova,0,.71,0,.405,.503,.405,0x80fff5,flame);
+ for(let j=0;j<8;j++){
+  const x=C(j*TAU/8),z=S(j*TAU/8);
+  cord(nova,[[x*.302,.226,z*.302],[x*.404,.635,z*.404],[x*.359,.963,z*.359],[x*.23,1.133,z*.23]],.025,bronze,metal,12);
+ }
+ for(const y of [.30,1.08])stem(nova,[0,y,0],[0,y+.064,0],.366,gold,metal,.366,16);
+ stem(nova,[0,1.1,0],[0,1.42,0],.473,blue,metal,.076,8);
+ ell(nova,0,1.42,0,.09,.08,.09,gold,metal);loop(nova,0,1.565,0,.118,.028,pale);
+ for(const a of [0,pi/2])ell(nova,0,.7,.421,.06,.229,.028,0xfff695,flame).rotation.z=a;
+ const shine=place(nova,new T.Sprite(new T.SpriteMaterial({
+  map:blur,color:0x7ceae8,transparent:true,blending:T.AdditiveBlending,opacity:.57,depthWrite:false
+ })),0,.66,.5);
+ shine.scale.setScalar(1.96);bake(nova);
+
+ // A weekly crescent, a suspended chain and a small guiding star.
+ const moon=layer(-1.04,2.92,-.5);
+ stem(moon,[0,0,0],[0,-.526,0],.012,pale,metal);
+ for(let i=0;i<5;i++)ell(moon,0,-.061-i*.10,0,.033,.044,.033,i%2?gold:pale,metal);
+ const crescent=new T.Shape();
+ crescent.moveTo(.068,.34);
+ crescent.bezierCurveTo(-.494,.369,-.456,-.408,.039,-.354);
+ crescent.bezierCurveTo(.17,-.34,.263,-.266,.319,-.157);
+ crescent.bezierCurveTo(-.043,-.30,-.208,.174,.068,.34);
+ const face=new T.ExtrudeGeometry(crescent,{depth:.036,bevelThickness:.025,bevelSize:.021,bevelSegments:3,curveSegments:22});
+ add(moon,face,0xffda69,flame,0,-.846,0).rotation.z=.19;
+ for(const a of [0,pi/2])ell(moon,.154,-.791,.058,.032,.147,.03,0xfff8db,flame).rotation.z=a;
+ loop(moon,0,-.495,0,.052,.016,gold);bake(moon);
+
+ // The referral guest has a rounded, layered mantle rather than hard spikes.
+ const hedgehog=layer(3.53,floor+.013,.98),snout=layer(0,.34,0,hedgehog),eyes=layer(-.14,.067,.329,snout);
+ for(const x of [-.297,.23])ell(hedgehog,x,.074,.127,.153,.096,.163,0xe48755);
+ ell(snout,.061,.089,-.069,.503,.41,.36,0x653338);
+ for(let i=0;i<15;i++){
+  const a=-.62+3.89*i/14,x=.48*C(a),y=.392*S(a);
+  const quill=ell(snout,.071+x,.075+y,-.063,.083,.146,.136,i%2?0x763638:0x915243);
+  quill.rotation.z=a-1.17;
+  ell(snout,.066+.77*x,.053+.78*y,.166,.073,.108,.122,i%2?0xa85743:0x67323b).rotation.z=a-1.32;
+ }
+ for(const x of [-.41,.129])ell(snout,x,.228,.199,.115,.123,.097,0xf59760);
+ ell(snout,-.143,.003,.15,.383,.3,.263,0xffd79c);
+ ell(snout,-.226,-.066,.346,.26,.152,.195,0xffecba);
+ ell(snout,-.367,-.036,.476,.088,.075,.08,ebony);
+ for(const x of [-.136,.125]){
+  ell(eyes,x,0,.067,.049,.063,.044,ebony);
+  ell(eyes,x-.017,.015,.103,.016,.02,.013,0xffffff);
+ }
+ ell(snout,.151,-.098,.329,.057,.038,.038,0xfc8e74);
+ for(const g of [hedgehog,snout,eyes])bake(g);
+
+ // A visitor in seasonal plumage. The palette rotates every month in UTC,
+ // even when the roof is reopened without a reload.
+ const club=layer(-1.864,.656,-1.26),visitor=layer(0,.295,.037,club),plume=layer(.108,-.047,.124,visitor);
+ loop(club,0,.354,0,.392,.023,gold);
+ stem(club,[0,.73,0],[0,2.75,0],.012,pale);
+ stem(club,[-.25,.04,0],[.25,.04,0],.034,gold);
+ for(const x of [-.086,.086])stem(club,[x,.042,.016],[x,.138,.016],.021,bronze);
+ ell(visitor,0,0,0,.226,.207,.18,0xffc973);
+ ell(visitor,-.025,.158,0,.217,.215,.19,0x822861);
+ ell(visitor,-.058,.147,.062,.192,.16,.169,0xffebb9);
+ stem(visitor,[-.171,.303,0],[-.221,.449,0],.083,0xff946a,matt,.012,12);
+ stem(visitor,[.099,.309,0],[.163,.437,0],.083,0xff946a,matt,.012,12);
+ for(const x of [-.149,.035]){
+  ell(visitor,x,.158,.218,.052,.061,.05,ebony);
+  ell(visitor,x-.018,.181,.264,.013,.014,.013,0xffffff);
+ }
+ stem(visitor,[-.057,.096,.209],[-.065,.053,.313],.049,0xdf6421,matt,.01,8);
+ ell(plume,.023,.036,.014,.137,.21,.051,0xffffff).rotation.z=.58;
+ bake(club);bake(visitor);bake(plume);
+ const feathers=plume.children[0].material=matt.clone();
+ const plumage=[0xa15cc7,0xc4406a,0x33b689,0x6583cc,0x9b62d8,0x058888,0xdd5724,0xf0805e,0xbd353e,0x9c6c36,0x68609a,0xcf2a70];
+ let month=-1,nextMonth=0,hedgeAt=-99,owlAt=-99,lanternAt=-99;
+
+ // The brass slide telescopes upward. The eyepiece tracks the free cornea
+ // in world space; this also works when the kitten is sitting on a quilt.
+ const slide=layer(0,.08,0,scope);
+ stem(slide,[0,0,0],[0,1,0],.087,pale,metal,.087,20);
+ stem(slide,[0,.88,0],[0,.965,0],.122,bronze,metal,.122,20);
+ bake(slide);
+ const eye=cat.group.getObjectByName('Eye_R');
+ const focusEye=V(),sightLine=V(),neutral=new T.Euler(),aim=new T.Quaternion(),baseAim=new T.Quaternion();
+ const ease=u=>{u=clamp(u);return u*u*(3-2*u)};
+ let looking=false,stillScope=false;
+
  let clock=0,fly=-99,scopeAt=-99,still=false,mothNear=false;
  function greet(who=cat){
-  if(!still)who.react('rooftop_interact');
+  // Let the optics fold away even on a tap halfway through the approach.
+  const age=clock-scopeAt;
+  if(age<3.71)scopeAt=clock-4.65+.94*clamp((age-.31)/1.03);
+  stillScope=false;
+  if(!still)who.react('rooftop_interact');else foley('pet');
  }
  function callGuest(bit,automatic=false) {
   if(bit===8||bit===1){const b=birds[bit===8?1:0];if(!b.root.visible)return false;if(!automatic)greet();if(still||clock-b.flight>.5){b.flight=clock;b.spot=1-b.spot}return true}
@@ -399,11 +578,27 @@ export function createRoof(createCat) {
    const k=eyeZ/(eyeZ-focus.z);
    return Math.hypot(x-k*focus.x,y-k*(focus.y+dy))<r;
   };
+  if(hedgehog.visible&&hit(hedgehog,.807,.44)){
+   hedgeAt=clock;foley('pet');return true;
+  }
+  if(club.visible&&hit(club,.464,.35)){
+   owlAt=clock;foley('joy');return true;
+  }
+  if(nova.visible&&hit(nova,.545,.716)){
+   lanternAt=clock;foley('key');return true;
+  }
   if(moth.visible&&hit(moth,.72))return callGuest(16);
-  for(const [i,b] of birds.entries())if(b.root.visible&&hit(b.root,.81))return callGuest(i?8:1);
+  for(const [i,b] of birds.entries())if(b.root.visible&&hit(b.root,.47,.31))return callGuest(i?8:1);
+  if(scope.visible&&Math.abs(x-3)<1.54&&y<1.75){
+   if(still)stillScope=!stillScope;
+   else if(!looking){
+    scopeAt=clock;
+    cat.react('idle_balcony');
+   }
+   foley('hint');return true;
+  }
   if(hit(cat.group,1.88,1.48)){greet();return true}
   if(friend.group.visible&&hit(friend.group,1,.89)){greet(friend);return true}
-  if(scope.visible&&Math.abs(x-3)<1.54){scopeAt=clock;return true}
   return false;
  }
  const pose={sightX:0,sightY:0,neckX:0,neckY:0};
@@ -411,9 +606,35 @@ export function createRoof(createCat) {
        friendState={mode:'roof',dt:0,reduced:false,pose:{sightX:.46,sightY:-.36,neckX:.29,neckY:-.22}};
  let shadowKey=-1;
  function update({time,dt,meta,reduced,low}){
-  const [a,b,c]=meta.built,s=meta.sky||0,extra=meta.extras||0;
+  const [a,b,c]=meta.built,extra=meta.extras||0,party=meta.party;
+  const granted=(meta.sky!==6||party?.dawn===true)&&(meta.sky!==5||party?.club)&&(meta.sky!==4||party?.rain);
+  const s=granted?meta.sky||0:0;
+  brooch.visible=party?.charm===true;
+  sapphire.value=brooch.visible?1:0;
   clock=time;still=!!reduced;swing.visible=c>=2;
   const t=reduced?0:time;
+  nova.visible=!!party?.lamp;lantern.visible=!nova.visible;
+  hedgehog.visible=!!party?.referral;club.visible=!!party?.club;moon.visible=!!party?.event;
+  if(nova.visible)shine.material.opacity=.53+.075*C(t*2.9)+(reduced?0:.32*Math.exp(-3*(clock-lanternAt)));
+  if(moon.visible)moon.rotation.z=.04*S(t*1.31);
+  if(hedgehog.visible){
+   const age=reduced?99:Math.max(0,clock-hedgeAt),hop=S(pi*clamp(age*2.26));
+   const sniff=S(t*4.79)+.22*C(t*9.3);
+   hedgehog.position.y=floor+.013+hop*.24;
+   snout.position.y=.34+.02*sniff;
+   snout.rotation.z=.042*sniff+.218*S(age*16)*Math.exp(-age*2.7);
+   eyes.scale.y=reduced?1:1-.961*Math.max(0,1-Math.abs((t+2.4)%4.12-.11)*9);
+  }
+  if(club.visible){
+   if(time>=nextMonth||month<0){
+    month=new Date().getUTCMonth();nextMonth=time+60;
+    feathers.color.set(plumage[month]);
+   }
+   const flutter=reduced?0:S(pi*clamp((clock-owlAt)*1.47));
+   visitor.position.y=.295+.012*S(2.3*t)+.21*flutter;
+   visitor.rotation.z=.096*S(t*1.93)+.24*flutter;
+   plume.rotation.y=.31+.065*C(t*2)+flutter*(.62+.49*S(t*35));
+  }
   bed.visible=a>=1;rim.visible=a>=2;quilt.visible=a>=3;
   scope.visible=b>0;trim.visible=b>1;optic.visible=b>2;
   cordage.visible=c>=1;friend.group.visible=c>=3;
@@ -421,27 +642,55 @@ export function createRoof(createCat) {
   sky.uniforms.season.value=s;sky.uniforms.sec.value=t;
   caps.visible=snow.visible=s===2;flakeMat.uniforms.sec.value=t;
   flakesGeo.setDrawRange(0,low?70:count);
-  lamp.color.set(s===1?0xff7c37:s===3?0x84f9fb:0xffad48);
-  lamp.position.set(s===1?-4.6:c?-1.35:-4.19,s===1?1.66:c?2.16:.34,s===1?2.74:c?1:.92);
-  lamp.intensity=(s===1?15:c?6.85:5)+.07*S(2*t);
+  lamp.color.set(s===6?0xffbb8b:s===1?0xff7c37:s===3||nova.visible?0x84f9fb:s===4?0x8fbfff:s===5?0xf5bde9:0xffad48);
+  lamp.position.set(s===6?4.68:s===1?-4.6:c?-1.35:-4.19,s===6?2.16:s===1?1.66:c?2.16:.34,s===6?2.28:s===1?2.74:c?1:.92);
+  lamp.intensity=(s===6?16:s===1?15:c?6.85:5)+.07*S(2*t);
   const base=(a===3?.637:a?.52:.02);
-  const key=a+4*(b+4*(c+4*s));
+  if(reduced||!scope.visible)scopeAt=-99;
+  if(!reduced||!scope.visible)stillScope=false;
+  const ds=stillScope?2:Math.max(0,clock-scopeAt);
+  looking=ds<4.68;
+  const watch=ease((ds-.31)/1.03)*ease((4.65-ds)/.94);
+  const rise=ease((ds-.09)/1.24)*ease((4.64-ds)/1.02);
+  cat.group.position.set(.10+watch*.632,floor+base+.079*S(watch*pi),.13-watch*.04);
+  cat.group.rotation.y=watch*1.549;
+  const key=a+4*(b+4*(c+4*s))+(hedgehog.visible?4096:0)+watch*.5;
   if(shadowKey!==key){
    shadows.count=0;
    shadow(s===1?1.18:.09,floor+.015,-.29,5.32*(s===1?1.55:1),3.98,s===1?.37:0);
    if(friend.group.visible)shadow(-2.82,floor+.016,.1,2.46,2.34);
    if(scope.visible)shadow(scope.position.x,floor+.015,-.06,2.24,2.54);
+   if(hedgehog.visible)shadow(3.53,floor+.016,.98,1.42,1.64);
    if(a)shadow(0,floor+base+.048,.49,3.93,2.93);
    const pawsY=floor+(a?base+.027:0)+.014;
-   shadow(-.29,pawsY,.87,.94,1.16);shadow(.54,pawsY,.87,.94,1.16);
+   const turn=cat.group.rotation.y,sin=S(turn),cos=C(turn);
+   const x=cat.group.position.x+.74*sin,z=cat.group.position.z+.74*cos;
+   shadow(x-.39*cos,pawsY,z+.39*sin,.94,1.16,turn);
+   shadow(x+.44*cos,pawsY,z-.44*sin,.94,1.16,turn);
    shadows.instanceMatrix.needsUpdate=true;shadowKey=key;
   }
-  cat.group.position.set(.10,floor+base,.13);
-  pose.sightX=.39*S(t*.92);pose.sightY=.25*C(t*.73);pose.neckX=.2*S(t*.92);pose.neckY=.21*C(t*.73);
-  catState.mode=a?'sleep':'roof';catState.dt=friendState.dt=dt;catState.reduced=friendState.reduced=reduced;
+  pose.attentive=looking;
+  pose.sightX=.39*S(t*.92)*(1-watch)+.97*watch;
+  pose.sightY=.25*C(t*.73)*(1-watch)-.93*watch;
+  pose.neckX=.2*S(t*.92)*(1-watch)+.78*watch;
+  pose.neckY=.21*C(t*.73)*(1-watch)-.89*watch;
+  pose.telescope=watch;
+  catState.mode=a&&!looking?'sleep':'roof';catState.dt=friendState.dt=dt;catState.reduced=friendState.reduced=reduced;
   cat.update(catState);
   if(friend.group.visible)friend.update(friendState);
-  const ds=Math.max(0,t-scopeAt); tube.rotation.z= -.836+(reduced?0:.32*S(ds*7)*Math.exp(-1.85*ds));tube.rotation.x=.74;
+  baseAim.setFromEuler(neutral.set(.74,0,-.836+.105*S(ds*7)*Math.exp(-1.85*ds)));
+  tube.quaternion.copy(baseAim);
+  tube.position.y=.098;slide.visible=rise>0;
+  if(slide.visible){
+   eye.getWorldPosition(focusEye);group.worldToLocal(focusEye);
+   // Centre the optics above the tripod with a slight upward tilt.
+   const lift=focusEye.y+.402+.037*S(2*t);
+   tube.position.y+=(lift-.098)*rise;
+   slide.scale.y=Math.max(.002,tube.position.y-.077);
+   sightLine.set(scope.position.x,lift,scope.position.z).sub(focusEye).normalize();
+   aim.setFromUnitVectors(vy,sightLine);
+   tube.quaternion.slerp(aim,watch);
+  }
   kite.rotation.z=-.12+.09*S(.98*t);kite.position.y=1.18+.1*C(t);
   for(let i=0;i<birds.length;i++){
    const b=birds[i];
@@ -458,7 +707,7 @@ export function createRoof(createCat) {
    const onScope=i&&scope.visible;
    const x0=i?4.5:2.83,x1=i?(onScope?3.08:3.43):4.67;
    const railHeight=railY+(s===2?.106:0);
-   const y0=i?railHeight:.465,y1=i?(onScope?.568:railHeight):railY+1.57;
+   const y0=i?railHeight:.465,y1=i?(onScope?tube.position.y+.47:railHeight):railY+1.57;
    const z0=i?rz+.22:-1.56,z1=onScope?.14:rz+.14;
    let u=b.spot;
    if(!reduced&&phase<1&&phase>=0){const k=.5-.5*C(pi*phase);u=b.spot?k:1-k}
@@ -481,5 +730,5 @@ export function createRoof(createCat) {
    halo.instanceMatrix.needsUpdate=true;
   }
  }
- return {group,update,tap,callGuest,get motion(){return cat.motion}};
+ return {group,update,tap,callGuest,get motion(){return looking?'rooftop_scope':cat.motion}};
 }

@@ -3,7 +3,7 @@
 export function finishProp(name, material) {
   const part = ['A', 'Leaves', 'B', 'C', 'K'].indexOf(name);
   if (part < 0 || !material?.isMeshStandardMaterial) return material;
-  material.customProgramCacheKey = () => 'rk-porcelain-v2';
+  material.customProgramCacheKey = () => 'rk-porcelain-v24';
   material.onBeforeCompile = shader => {
     shader.uniforms.rkPart = { value: part };
     shader.vertexShader = 'varying vec3 rkPoint;\n' + shader.vertexShader.replace(
@@ -43,11 +43,13 @@ export function finishProp(name, material) {
         float grooves = 0.8 + 0.2 * cos(pitch) * (1.0 - smoothstep(1.0,3.0,fwidth(pitch)));
         vec3 iridescence = mix(vec3(0.08,0.116,0.29), vec3(0.25,0.18,0.124), radial.y * 0.5 + 0.5);
         totalEmissiveRadiance += iridescence * grooves * lobe * onDisk;
-        roughnessFactor = mix(rkPoint.z > 0.125 ? 0.42 : 0.32, 0.245, onDisk);
+        bool jacket = rkPoint.y < -0.075 && rkPoint.z > 0.065;
+        if (jacket) metalnessFactor = 0.06;
+        roughnessFactor = mix(jacket ? 0.68 : 0.32, 0.245, onDisk);
       } else if (rkPart == 3) {
         float folded = smoothstep(0.12,0.55,diffuseColor.g);
-        roughnessFactor = mix(0.44, 0.252, folded);
-        totalEmissiveRadiance += vec3(0.12,0.027,0.005) * rkRim;
+        roughnessFactor = mix(0.53, 0.355, folded);
+        totalEmissiveRadiance += vec3(0.105,0.025,0.008) * rkRim;
       } else {
         bool jewel = diffuseColor.b > diffuseColor.r;
         if (jewel) {
@@ -55,7 +57,7 @@ export function finishProp(name, material) {
           roughnessFactor = 0.17;
           totalEmissiveRadiance += diffuseColor.rgb * 0.23;
         } else {
-          totalEmissiveRadiance += diffuseColor.rgb * (0.065 + 0.16 * rkRim);
+          totalEmissiveRadiance += diffuseColor.rgb * (0.145 + 0.29 * rkRim);
         }
       }`);
   };

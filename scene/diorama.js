@@ -1,15 +1,15 @@
-import {finishProp} from './finish.js?v=23';
+import {finishProp} from './finish.js?v=24';
 import * as T from './three.js';
 import {GLTFLoader} from './three.js';
 import {DRACOLoader} from './three.js';
-import {lighting} from './lighting.js?v=23';
-import {makeOrders,makeTimer} from './orders.js?v=23';
-import {createShutter} from './shutter.js?v=23';
-import {createHouse} from './house.js?v=23';
-import {createCat,catchAt,hugAt} from './cat.js?v=23';
-import {createRoof} from './roof.js?v=23';
-import {createFraming} from './framing.js?v=23';
-import {createQuality} from './quality.js?v=23';
+import {lighting} from './lighting.js?v=24';
+import {makeOrders,makeTimer} from './orders.js?v=24';
+import {createShutter} from './shutter.js?v=24';
+import {createHouse} from './house.js?v=24';
+import {createCat,catchAt,hugAt} from './cat.js?v=24';
+import {createRoof} from './roof.js?v=24';
+import {createFraming} from './framing.js?v=24';
+import {createQuality} from './quality.js?v=24';
 
 const $=s=>document.querySelector(s),box=el=>el.getBoundingClientRect();
 const clamp=(a,b,c)=>Math.min(c,Math.max(a,b)),PI=Math.PI;
@@ -33,7 +33,7 @@ async function loadParcels(){
  try{
   const loader=new GLTFLoader().setDRACOLoader(decoder);
   return await Promise.all([
-   loader.loadAsync('scene/props.glb?v=23'),loader.loadAsync('scene/house.glb?v=23').catch(()=>null),
+   loader.loadAsync('scene/props.glb?v=24'),loader.loadAsync('scene/house.glb?v=24').catch(()=>null),
    loader.loadAsync('scene/plush/plush_prod.glb?v=22')
   ]);
  }finally{decoder.dispose()}
@@ -44,6 +44,41 @@ function contactMap(hard=false){
  g.addColorStop(0,'rgba(28,9,13,.92)');g.addColorStop(hard?.82:.45,'rgba(35,12,16,.64)');g.addColorStop(1,'rgba(43,15,12,0)');
  c.fillStyle=g;c.fillRect(0,0,512,512);return new T.CanvasTexture(el)
 }
+// Small analytic light cards. Their centres share each parcel's projected
+// position throughout the arc, without a full-screen post-processing pass.
+function lightCard(parent,preview=false){
+ const material=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,toneMapped:false,blending:T.AdditiveBlending,
+  uniforms:{beat:{value:0}},
+  vertexShader:'varying vec2 p;void main(){p=(uv-.5)*1.68;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:preview?`
+   uniform float beat;varying vec2 p;
+   void main(){
+    float r=length(p);
+    float aa=max(.005,fwidth(r));
+    float ring=1.-smoothstep(.015,.015+aa,abs(r-.526));
+    float rim=1.-smoothstep(.0,.168,abs(r-.526));
+    float edges=smoothstep(.10,.22,min(abs(p.x),abs(p.y)));
+    float a=beat*(ring*edges*.89+.30*rim);
+    gl_FragColor=vec4(.77,1.,.87,min(1.,a));
+   }`:`
+   uniform float beat;varying vec2 p;
+   void main(){
+    vec2 q=vec2(dot(p,vec2(.65,.76)),dot(p,vec2(-.76,.65)));
+    float dist=length(vec2(max(0.,abs(q.x)-.262),q.y));
+    float glow=.24*exp(-16.*dist*dist)+.20*exp(-9.*dot(p-vec2(.15,.21),p-vec2(.15,.21)));
+    vec2 d=abs(p-vec2(.172,.307));
+    float flare=1.-smoothstep(.048,.132,d.x+d.y+24.*sqrt(d.x*d.y)*.1);
+    float sparkle=beat*(flare*1.9+exp(-136.*dot(d,d)));
+    vec3 tint=mix(vec3(1.,.585,.056),vec3(1.,.99,.88),min(1.,sparkle*2.));
+    gl_FragColor=vec4(tint,min(1.,glow+sparkle));
+   }`
+ });
+ const mesh=new T.Mesh(new T.PlaneGeometry(1.68,1.68),material);
+ mesh.renderOrder=4;parent.add(mesh);mesh.visible=false;
+ return mesh;
+}
+
 function cargo(scene,models,quality){
  const group=new T.Group();scene.add(group);
  const batches={},matrix=new T.Object3D(),soft=quality.map(contactMap()),hard=quality.map(contactMap(true));
@@ -57,6 +92,7 @@ function cargo(scene,models,quality){
  }
  const put=id=>{const mesh=batches[id];matrix.updateMatrix();mesh.setMatrixAt(mesh.count++,matrix.matrix)};
  const objects=Object.values(batches);
+ const gold=lightCard(group),returning=lightCard(group,true);
  const xs=new Float64Array(11),ys=new Float64Array(11),sizes=new Float64Array(11);
  const holder=i=>i===0||i===10;
  const slots=new Int8Array(5),hint=new Float32Array(3);
@@ -78,6 +114,9 @@ function cargo(scene,models,quality){
   sizes[0]=sizes[10]=carSize;
   // Keep the hint on the instanced props only. Slot coordinates used for
   // moves, hit tests and undo always refer to the unshifted shelf.
+  gold.visible=returning.visible=false;
+  const glint=((now*.001+3.2)%5.45)-4.95;
+  gold.material.uniforms.beat.value=v.reduced?0:Math.exp(-glint*glint*64);
   const canPreview=!v.reduced&&!v.moving;
   const approach=1-Math.exp(-28*dt);
   for(let f=0;f<3;f++){
@@ -117,6 +156,24 @@ function cargo(scene,models,quality){
    matrix.scale.set(size*(1+compression),size*(1-compression),size);
    matrix.rotation.set(-.018,-x*.037,turn,'YXZ');
    put(what);
+   if(what==='K'){
+    gold.visible=true;gold.position.copy(matrix.position);
+    gold.position.z+=.177*size;
+    gold.rotation.z=turn;gold.scale.copy(matrix.scale);
+   }
+   if(i>0&&i<=9&&i%3===0&&!v.moving){
+    const f=i/3-1;
+    const focus=v.preview===f?(v.reduced?1:hint[f]):0;
+    if(focus>.01&&f!==v.locked){
+     returning.visible=true;
+     const pastry=what==='C';
+     returning.position.copy(matrix.position);
+     returning.position.z+=size*.45;
+     if(pastry)returning.position.y-=size*.178;
+     returning.scale.set(size*1.03,size*(pastry?.685:1.026),size);
+     returning.material.uniforms.beat.value=focus;
+    }
+   }
    if(what==='A'){
     matrix.rotation.z+=.105*wobble*(holder(i)?1:.63)+.35*turn;
     put('Leaves')
@@ -196,7 +253,7 @@ async function start(){
   const host=mode==='play'?machine:mode==='roof'?$('.ter-roof'):$('#perch');
   if(!host)return;
   if(mode==='roof'&&!roof){
-   roof=createRoof(gray=>createCat(plush,{gray,foley:v.foley}));sky.add(roof.group);quality.prepare(sky);
+   roof=createRoof(gray=>createCat(plush,{gray,foley:v.foley}),v.foley);sky.add(roof.group);quality.prepare(sky);
   }
   if(mode==='roof'&&host!==roofNode){
    roofNode?.removeEventListener('click',tapRoof);
@@ -227,6 +284,7 @@ async function start(){
     shutter.update({room:layout.rooms,floor,t,shake});
     doors.rotation.copy(board.rotation);renderer.clearDepth();renderer.render(doors,cam);
    }
+   signs.update(v.done,flash);
    viewport(signBox);
    renderer.render(panels,signs.cam);
   }

@@ -159,8 +159,10 @@
 })(typeof window==='undefined'?globalThis:window);
 
 
-(()=>{
+(async()=>{
 'use strict';
+const {platform,RoofKit:Kit,Journeys,Puzzle}=window;
+await platform.ready;
 const {levels,row,shift,route,grade,replay,daily}=window.Puzzle;
 const el=id=>document.getElementById(id), q=(selector,root=document)=>root.querySelector(selector);
 const car=el('car'),plush=el('plush'),rooms=el('rooms'),fx=el('fx'),parcel=el('parcel'),dialog=el('dialog'),stage=el('stage');
@@ -177,12 +179,16 @@ const validIndex=n=>Number.isInteger(n)&&n>=0&&n<levels.length;
 // An existing v1 save is also a valid campaign save. Keys follow from records,
 // not from the number of times a victory animation was shown.
 let saved={};try{saved=JSON.parse(localStorage.getItem(storeKey)||'{}')||{}}catch{}
+if(platform.cloud){
+ const remote=await platform.load().catch(()=>null);
+ if(remote&&typeof remote==='object'&&(platform.kind==='telegram'||!saved.updatedAt||remote.updatedAt>saved.updatedAt))saved=remote;
+}
 const int=n=>Number.isSafeInteger(n)&&n>=0?n:0;
 const best=levels.map((l,i)=>{const v=int(saved.best?.[i]);return v>=l.par?v:null});
 let level=validIndex(saved.level)?saved.level:0,state,history='',at=1,hints=0,cue=-1,busy=false,screen='',sound=saved.sound!==false,audio=null;
 let flags,runDay=null,reward=0,earned='',undoHint=false;
 const DAY=86400000,today=()=>Math.floor(Date.now()/DAY);
-const data=()=>runDay===null?levels[level]:daily(runDay);
+
 const starsAt=i=>best[i]?grade(best[i],levels[i].par):0;
 const totalStars=()=>best.reduce((sum,_,i)=>sum+starsAt(i),0),done=()=>best.filter(Boolean).length;
 const prices=[1,3,6],gifts=[[7,'Лунный венок'],[14,'Воздушный змей'],[30,'Звёздная корона']];
@@ -195,38 +201,172 @@ const old=saved.meta||{},meta={
 const extraPrices=[10,12,15,5,8];
 const spent=(m=meta)=>m.built.reduce((sum,n)=>sum+[0,1,4,10][n],0)+
  extraPrices.reduce((sum,p,i)=>sum+((m.extras&(1<<i))?p:0),0);
-if(meta.sky>3||(meta.sky&&!(meta.extras&(1<<(meta.sky-1)))))meta.sky=0;
-const keys=()=>Math.max(0,done()+meta.dailyCount-spent());
-const streak=()=>meta.last>=today()-1?meta.streak:0;
-let story={history:saved.history,hints:saved.hints};
-const blankDay=()=>({day:today(),history:'',hints:0,best:null});
-let daySave=saved.daySave?.day===today()?{...blankDay(),...saved.daySave}:blankDay();
-function save(){
- if(flags&&runDay===null)story={history,hints};
- if(flags&&runDay!==null&&runDay===daySave.day)Object.assign(daySave,{history,hints});
- try{localStorage.setItem(storeKey,JSON.stringify({level,best,...story,sound,meta,daySave,playingDay:runDay}))}catch{}
+if(meta.sky>6||meta.sky>0&&meta.sky<=3&&!(meta.extras&(1<<(meta.sky-1))))meta.sky=0;
+// Only navigation and puzzle positions are advisory when a server wallet exists.
+const week=()=>Journeys.monday(today());
+let x=Kit.local(saved.extra,meta,today(),week()),special=null,networkBusy=false;
+let journey=saved.journey||null,undos=0,wearCharm=saved.wearCharm!==false;
+const signed=()=>platform.kind==='telegram'&&platform.cloud&&!!platform.state;
+const mode=()=>special?.mode||(runDay===null?'campaign':'daily');
+const round=()=>({mode:mode(),n:special?.n||level+1,day:special?.day??runDay});
+const analytics=(name,props={})=>platform.track(name,{...round(),...props});
+const club=()=>signed()&&x.clubUntil>Date.now();
+const haveHome=()=>meta.built.some(Boolean)||!!(meta.extras&24)||!!x.guest||!!x.welcome;
+function decorate(){
+ if(meta.sky>0&&meta.sky<=3&&!(meta.extras&(1<<(meta.sky-1))))meta.sky=0;
+ meta.party={lamp:!!x.welcome,referral:!!x.guest,rain:!!x.rain,dawn:!!x.dawn,charm:!!x.charm&&wearCharm,club:club(),event:x.week===week()&&x.weeklyWins.length===6};
+ if(meta.sky===4&&!x.rain||meta.sky===5&&!club()||meta.sky===6&&!x.dawn)meta.sky=0;
 }
-function spend(i){
- if(!Number.isInteger(i)||i<0||i>2||meta.built[i]>=3||keys()<prices[meta.built[i]])return false;
- meta.built[i]++;save();updateNav();foley('key');return true;
-}
-function recordWin(){
- reward=0;earned='';
- if(runDay===null){
-  reward=best[level]?0:1;
-  best[level]=Math.min(best[level]??Infinity,history.length);
- }else if(runDay===today()){
-  daySave.best=Math.min(int(daySave.best)||Infinity,history.length);
-  if(runDay>meta.last){
-   meta.streak=meta.last===runDay-1?meta.streak+1:1;
-   meta.last=runDay;meta.dailyCount++;reward=1;
-   const gift=gifts.find(([n])=>n===meta.streak&&n>meta.longest);
-   if(gift)earned=gift[1];
-   meta.longest=Math.max(meta.longest,meta.streak);
-  }
+function applyAuthority(a){
+ if(!signed()||!a)return;
+ for(const k of ['extras','dailyCount','last','streak','longest'])meta[k]=int(a[k]);
+ meta.built.splice(0,3,...a.built);
+ best.splice(0,levels.length,...a.best);
+ for(const k of ['hints','freezes','archive','dailyWins','rain','dawn','charm','quiet','welcome','clubUntil','guest','refCode',
+  'week','weeklyWins','night','sets','collectedAt','giftAt','adHintAt','rescues','doubled','reminders','keys']){
+  if(a[k]!=null)x[k]=Array.isArray(a[k])?[...a[k]]:a[k];
  }
 }
+applyAuthority(platform.state);
+if(signed()&&saved.freezePrompt){
+ x.declined=int(saved.freezePrompt.declined);
+ x.lastLost=int(saved.freezePrompt.lastLost);
+}
+if(!signed())Kit.grantSets(meta,x);
+decorate();
+const keys=()=>signed()?x.keys:Math.max(0,done()+meta.dailyCount+x.bonus-spent());
+const streak=()=>Kit.active(meta,today());
+const showFreeze=()=>Kit.frozen(meta,x,today());
+const archiveOpen=d=>x.dailyWins.includes(d)||x.archive.includes(d)||club();
+function task(){
+ if(!special)return runDay===null?levels[level]:daily(runDay);
+ if(special.mode==='weekly')return Journeys.weekly(Puzzle,special.day,special.n);
+ if(special.mode==='archive')return daily(special.day);
+ return Journeys.night(Puzzle,special.n);
+}
+function data(){
+ const l=task();
+ return !special&&runDay===null&&l.fragile&&x.rescues.includes(level+1)?
+  {...l,fragile:{...l.fragile,limit:l.fragile.limit+3}}:l;
+}
+function sameRun(a,b){return !!(a&&b&&a.mode===b.mode&&a.n===b.n&&a.day===b.day)}
+function canStart(r){
+ if(!r||!Number.isInteger(r.n)||r.n<1)return false;
+ if(r.mode==='weekly')return r.day===week()&&r.n<=6;
+ if(r.mode==='night')return done()===36&&r.n<=x.night+1;
+ return r.mode==='archive'&&Number.isInteger(r.day)&&r.day>0&&r.day<today()&&archiveOpen(r.day);
+}
+let proofs=saved.proofs&&typeof saved.proofs==='object'&&!Array.isArray(saved.proofs)?saved.proofs:{};
+let story={history:saved.history,hints:saved.hints,undos:saved.undos};
+const blankDay=()=>({day:today(),history:'',hints:0,best:null,undos:0});
+let daySave=saved.daySave?.day===today()?{...blankDay(),...saved.daySave}:blankDay();
+const snapshotLocal=()=>({level,best,...story,sound,meta,daySave,playingDay:runDay,
+ ...(!signed()?{extra:x,proofs}:{wearCharm,freezePrompt:{declined:x.declined,lastLost:x.lastLost}}),journey,away:!!special,updatedAt:Date.now()});
+let cloudTimer=0,cloudDraft=null;
+function flushCloud(){
+ clearTimeout(cloudTimer);
+ if(!cloudDraft)return;
+ const value=cloudDraft;cloudDraft=null;
+ platform.save(value).catch(()=>{});
+}
+function save(){
+ if(flags&&special)journey={...special,history,hints,undos};
+ else if(flags&&runDay===null)story={history,hints,undos};
+ else if(flags&&runDay===daySave.day)Object.assign(daySave,{history,hints,undos});
+ const snapshot=snapshotLocal();
+ try{if(!signed())localStorage.setItem(storeKey,JSON.stringify(snapshot))}catch{}
+ if(platform.cloud){
+  cloudDraft=JSON.parse(JSON.stringify(snapshot));clearTimeout(cloudTimer);
+  cloudTimer=setTimeout(flushCloud,440);
+ }
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushCloud()});
+window.addEventListener('pagehide',flushCloud);
+window.addEventListener('rkplatformconflict',()=>{cloudDraft=null;toast('Прогресс изменился на другом устройстве. Обнови игру.')});
+function toast(text){
+ let t=el('rkToast');
+ if(!t){t=document.createElement('div');t.id='rkToast';t.setAttribute('role','status')}
+ (dialog.open?dialog:document.body).appendChild(t);
+ t.textContent=text;clearTimeout(t.timer);t.timer=setTimeout(()=>t.remove(),3600);
+}
+async function transact(type,params,local){
+ if(networkBusy)return false;
+ if(!signed()){if(local()===false)return false;decorate();return true}
+ networkBusy=true;
+ try{applyAuthority(await platform.action(type,params));decorate();return true}
+ catch{toast('Не удалось подтвердить действие. Проверь соединение и повтори.');return false}
+ finally{networkBusy=false}
+}
+async function buy(kind,index,tier,price){
+ const sets=x.sets;
+ const ok=await transact('buy',{kind,index,tier},()=>{
+  if(keys()<price)return false;
+  if(kind==='built')meta.built[index]=tier;else meta.extras|=1<<index;
+  Kit.grantSets(meta,x);
+ });
+ if(!ok)return false;
+ analytics('roof_purchase',{item_id:kind+'_'+index+'_'+tier,currency:'keys',price});
+ if(x.sets!==sets)toast('Коллекция собрана! Получена подсказка.');
+ save();updateNav();foley('key');return true;
+}
+async function recordWin(){
+ const oldLongest=meta.longest,previous=keys(),priorStreak=meta.streak,priorLast=meta.last;
+ reward=0;earned='';
+ const r=round();
+ const ok=await transact('win',{...r,history},()=>{
+  if(special)reward=+Kit.sideWin(special,x);
+  else if(runDay===null){
+   reward=best[level]?0:1;
+   if(!proofs[level+1]||history.length<proofs[level+1].length)proofs[level+1]=history;
+   best[level]=Math.min(best[level]??Infinity,history.length);
+  }else if(runDay===today())reward=+Kit.dailyWin(meta,x,today());
+ });
+ if(!ok)return false;
+ if(signed())reward=platform.lastReward?.keys??Math.max(0,keys()-previous);
+ if(runDay!==null){
+  daySave.best=Math.min(int(daySave.best)||Infinity,history.length);
+  const gift=gifts.find(([n])=>n===meta.streak&&n>oldLongest);
+  if(gift)earned=gift[1];
+  if(reward)analytics('daily_complete',{streak:streak(),moves_used:history.length,target_moves:data().par});
+  if(reward&&meta.streak===1&&priorStreak>0)lostStreak(priorStreak,priorLast);
+ }
+ analytics('level_complete',{moves_used:history.length,target_moves:data().par,hints_used:hints,undos_used:undos});
+ platform.haptic('success');decorate();return true;
+}
+function lostStreak(n,t){
+ if(x.lastLost===t)return;
+ x.lastLost=t;analytics('streak_lost',{days:n});
+}
+function announceStart(){
+ analytics('level_start',{target_moves:data().par,continued:!!history.length});
+}
+function resetWeek(){
+ if(x.week!==week()){x.week=week();x.weeklyWins=[];decorate()}
+}
+function offer(placement){
+ if(!platform.canRewardFor(placement))return false;
+ analytics('ad_offer_shown',{placement});return true;
+}
+async function watch(placement,params={}){
+ if(networkBusy||!platform.canRewardFor(placement))return false;
+ networkBusy=true;
+ try{
+  if(!await platform.rewarded(placement,params)){toast('Видео прервано или недоступно. Попробуй позже.');return false}
+  if(signed())applyAuthority(platform.state);
+  return true;
+ }catch{toast('Видео недоступно. Попробуй позднее.');return false}
+ finally{networkBusy=false}
+}
+function progress(){
+ const b=el('hintBalance'),n=x.hints;
+ const free=!n&&platform.kind==='web';
+ if(b)b.textContent=free?'∞':n;
+ el('hint').setAttribute('aria-label',free?'Бесплатная подсказка':'Подсказка. В запасе '+n);
+ el('home').classList.toggle('has-gift',haveHome()&&Date.now()-x.collectedAt>=DAY);
+}
+
 function updateNav(){
+ progress();
  el('home').classList.toggle('first-glow',!!best[0]&&done()===1&&!meta.built[0]&&keys()>0);
  el('wallet').textContent=keys();
  el('home').setAttribute('aria-label','Крыша Плюша. Ключей в запасе — '+keys());
@@ -240,18 +380,25 @@ function resetClock(){
 }
 function newDay(){
  if(daySave.day===today())return false;
- if(busy)return false;
- daySave=blankDay();
+ if(busy||networkBusy)return false;
+ daySave=blankDay();resetWeek();
+ if(special?.mode==='weekly'&&special.day!==week()){begin(level,true);weekly();return true}
+ if(signed())platform.load().then(()=>{applyAuthority(platform.state);decorate();updateNav()}).catch(()=>{});
  if(runDay!==null)begin(level,true,null);
  updateNav();save();return true;
 }
 function tickClock(){
  if(document.hidden)return;
- const wasDaily=runDay!==null||screen==='daily';
+ const wasDaily=runDay!==null||dialog.classList.contains('dailyBook');
  const changed=newDay();
  if(changed&&wasDaily){showDaily();return}
  if(el('countdown'))el('countdown').textContent=resetClock();
  if(runDay!==null)el('num').textContent=resetClock();
+ if(haveHome()&&Date.now()-x.collectedAt>=DAY&&!el('home').classList.contains('has-gift')){
+  progress();
+  const button=q('.rosette[data-do="sets"]',dialog);
+  if(button){button.classList.add('harvest');button.dataset.do='collect';button.innerHTML=icon('light')+'Забрать подсказку'}
+ }
 }
 
 const reduced=matchMedia('(prefers-reduced-motion: reduce)'),coarse=matchMedia('(pointer:coarse)');
@@ -265,10 +412,16 @@ controlsFor(coarse.matches?'touch':'mouse');
 coarse.addEventListener?.('change',()=>controlsFor(coarse.matches?'touch':'mouse'));
 document.addEventListener('pointerdown',e=>{controlsFor(e.pointerType==='mouse'?'mouse':'touch');unlockAudio()},{passive:true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&audio?.state==='running')audio.suspend().catch(()=>{});else if(!document.hidden&&audio?.state==='suspended'&&sound)audio.resume().catch(()=>{})});
+window.addEventListener('rkplatformpause',({detail})=>{
+ if(!audio)return;
+ if(detail&&audio.state==='running')audio.suspend().catch(()=>{});
+ if(!detail&&sound&&audio.state==='suspended')audio.resume().catch(()=>{});
+});
+window.addEventListener('rkplatformexpired',()=>toast('Переоткрой игру в Telegram, чтобы продолжить синхронизацию.'));
 function unlockAudio(){
- if(!sound)return;
+ if(!sound||platform.paused)return;
  try{const AudioC=window.AudioContext||window.webkitAudioContext;if(!AudioC)return;
- if(!audio)audio=new AudioC();
+ if(!audio){audio=new AudioC();Kit.ambience(audio)}
  if(audio.state==='suspended')audio.resume().catch(()=>{});
  }catch{}
 }
@@ -1450,12 +1603,29 @@ function createRows(){
   const btn=document.createElement('button');btn.className='floor';btn.dataset.floor=String(f);
   btn.innerHTML='<span class="rack"><span class="plate">'+(3-f)+'</span>'+Array(3).fill('<span class="place">'+art('A')+'</span>').join('')+'<span class="flash"><span class="beam"></span></span><span class="shutter"></span></span><span class="ticket"></span>';
   btn.setAttribute('aria-keyshortcuts',String(3-f));
-  const preview=on=>{visual.preview=on&&!busy&&!dialog.open&&btn.getAttribute('aria-disabled')!=='true'?f:-1};
+  let hold=0,held=false,origin;
+  const preview=on=>{
+   const active=on&&!busy&&!dialog.open&&btn.getAttribute('aria-disabled')!=='true';
+   visual.preview=active?f:-1;btn.classList.toggle('peek',active);window.diorama?.refresh();
+  };
+  btn.addEventListener('pointerdown',e=>{
+   if(!e.isPrimary||e.button!==0)return;
+   held=false;origin=[e.clientX,e.clientY];clearTimeout(hold);
+   if(e.pointerType!=='mouse')hold=setTimeout(()=>{
+    if(busy||dialog.open||btn.getAttribute('aria-disabled')==='true')return;
+    held=true;preview(true);platform.haptic('light');
+    guide('В лифт вернётся '+names[state[3+f*3]]+'. Отпусти и нажми для хода.');
+   },330);
+  });
+  const release=()=>{clearTimeout(hold);origin=null;if(held){preview(false);guide(coach())}};
+  btn.addEventListener('pointermove',e=>{if(origin&&Math.hypot(e.clientX-origin[0],e.clientY-origin[1])>12)release()});
+  for(const ev of ['pointercancel','pointerleave','pointerup'])btn.addEventListener(ev,release);
+  btn.addEventListener('contextmenu',e=>e.preventDefault());
   btn.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')preview(true)});
   btn.addEventListener('pointerleave',()=>preview(false));
   btn.addEventListener('focus',()=>preview(btn.matches(':focus-visible')));
   btn.addEventListener('blur',()=>preview(false));
-  btn.onclick=()=>request(f);rooms.appendChild(btn)
+  btn.onclick=e=>{if(held&&(e.detail||e.pointerType==='touch')){held=false;return}held=false;request(f)};rooms.appendChild(btn)
  }
 }
 createRows();
@@ -1474,8 +1644,9 @@ function coach(){
  if(flags.failed)return 'Хрупкий груз не успел. Отмени ход и попробуй снова.';
  if(undoHint)return 'Отмени последний ход. Отсюда уже не успеть.';
  if(cue>=0)return 'Нажми на '+(3-cue)+'-й этаж. В лифт вернётся '+names[state[3+cue*3]]+'.';
- if(runDay===null){
-  if(!level&&!history)return 'Нажми на 3-й этаж! Отдадим растение и заберём пластинку.';
+ if(special&&!history)return special.mode==='archive'?'Рейс за '+Kit.when(special.day)+'. Собери заказы.':data().name+'. Ключ должен вернуться в лифт.';
+ if(runDay===null&&!special){
+  if(!level&&!history)return 'Нажми на 3-й этаж. Растение поедет на полку!';
   if(!level&&history==='0')return 'Теперь на 2-й этаж! Там ждут пластинку.';
   if(!level&&history==='01')return 'На 1-й этаж! Там наш золотой ключ.';
   if(level===1&&!history)return 'Вещь из лифта встанет слева. Крайняя справа поедет ко мне.';
@@ -1512,14 +1683,16 @@ function drawTarget(order,r,g){
 function paint(){
  const d=data(),day=runDay!==null;
  el("board").classList.toggle("multi",[0,1,2].some(f=>new Set(row(d.goal,f)).size>1));
- el('board').classList.toggle('intro',!day&&!level&&!best[0]);
+ el('board').classList.remove('intro');
+ const tutorial=!day&&!special&&level<3&&!best[level]&&cue<0&&!undoHint&&state!==d.goal;
+ const pointer=tutorial?Number(route(state,d,flags)?.[0]):-1;
  el('board').classList.toggle('double',!!d.double);
  el('number').parentNode.toggleAttribute('data-daily',day);
- el('modeName').textContent=day?'Рейс':'Уровень';
- el('num').textContent=day?resetClock():level+1;
- el('total').textContent=day?'':'/ '+levels.length;
+ el('modeName').textContent=special?({weekly:'Неделя',night:'Ночь',archive:'Архив'})[special.mode]:day?'Рейс':'Уровень';
+ el('num').textContent=special?(special.mode==='archive'?new Date(special.day*DAY).getUTCDate():special.n):day?resetClock():level+1;
+ el('total').textContent=day?'':special?(special.mode==='weekly'?'/ 6':''):'/ '+levels.length;
  el('moves').textContent=history.length;el('par').textContent=d.par;
- el('number').setAttribute('aria-label',day?'Ежедневный рейс. Показать серию':'Уровень '+(level+1)+' из '+levels.length+'. Выбрать уровень');
+ el('number').setAttribute('aria-label',special?'Другие рейсы. '+data().name:day?'Ежедневный рейс. Показать серию':'Уровень '+(level+1)+' из '+levels.length+'. Выбрать уровень');
  car.style.transform=carY(at);parcel.innerHTML=art(state[0]);
  el('reserve').innerHTML=d.double?art(state[10]):'';
  el('shaft').setAttribute('aria-label','В лифте '+names[state[0]]+(d.double?', следом '+names[state[10]]:''));
@@ -1529,7 +1702,10 @@ function paint(){
   const btn=rooms.children[f],r=row(state,f),g=row(d.goal,f),locked=!flags.open&&d.lock.floor===f;
   const urgent=!flags.delivered&&d.fragile.floor===f;
   btn.classList.toggle('complete',r===g);
-  btn.classList.toggle('cue',f===cue||(!day&&!level&&cue===-1&&['','0','01'].includes(history)&&f===history.length));
+  btn.classList.remove('peek');
+  btn.classList.toggle('cue',f===cue||f===pointer);
+  btn.classList.toggle('tutorial',f===pointer);
+  if(!q('.slideGuide',btn))q('.rack',btn).insertAdjacentHTML('beforeend','<span aria-hidden="true" class="slideGuide"><svg viewBox="0 0 136 19"><path d="M4 9.5H129m-9-7 10 7-10 7" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg></span>');
   btn.classList.toggle('locked',locked);
   btn.classList.toggle('urgent',urgent);
   btn.setAttribute('aria-disabled',String(locked||flags.failed));
@@ -1566,26 +1742,29 @@ function paint(){
 function bringHome(){
  if(plush.parentElement!==q('.friend'))q('.friend').insertBefore(plush,q('.balcony'));
 }
-function begin(n,restore=false,day=null){
+function begin(n,restore=false,day=null,side=null){
+ if(side&&!canStart(side))return timetable();
+ special=side;
  if(!validIndex(n))return;
  visual.opening=null;visual.swap=null;visual.prize=null;visual.flash.fill(-1e4);visual.impact=waveStart=-1e4;
  bringHome();level=n;runDay=day;pending.length=0;busy=false;cue=-1;undoHint=false;
  reward=0;earned='';
- const checkpoint=day===null?story:daySave;
+ const checkpoint=side?(sameRun(journey,side)?journey:{}):day===null?story:daySave;
+ undos=restore?int(checkpoint.undos):0;
  history=restore&&typeof checkpoint.history==='string'?checkpoint.history:'';
  flags=replay(data(),history);
  if(!flags.valid){flags=replay(data());history=''}
  if(flags.state===data().goal){
-  if(day===null&&best[level]){const next=best.findIndex(x=>!x);if(next>=0)level=next}
+  if(!side&&day===null&&best[level]){const next=best.findIndex(x=>!x);if(next>=0)level=next}
   flags=replay(data());history='';
  }
  state=flags.state;at=flags.at;hints=history?int(checkpoint.hints):0;
- if(dialog.open)dialog.close();screen='';kitten.act('reset');window.diorama?.react('reset');paint();save();
+ if(dialog.open)dialog.close();screen='';platform.gameplay(true);kitten.act('reset');window.diorama?.react('reset');paint();save();
  for(const [i,room] of Array.from(rooms.children).entries()){
   playMotion(room,[{transform:'translateY(7px)',opacity:.35},{transform:'none',opacity:1}],270,{delay:i*55,fill:'backwards'})
  }
  playMotion(car,[{transform:'translateY(-28%)',opacity:0},{transform:carY(at),opacity:1}],410);
- if(flags.failed)missed();
+ announceStart();if(flags.failed)missed();
 }
 
 function highlightQueue(){
@@ -1600,15 +1779,15 @@ function drain(){
  highlightQueue();
 }
 function request(f,back=false){
- if(dialog.open||state===data().goal)return;
+ if(dialog.open||state===data().goal||platform.paused||networkBusy)return;
  if(busy){pending.push({f,back});highlightQueue();return}
  const day=runDay;
- if(newDay()&&day!==null){showDaily();return}
+ if(newDay()){if(day!==null)showDaily();if(day!==null||dialog.open)return}
  if(back&&!history)return;
  if(!back&&flags.failed){missed();return}
  if(!back&&!flags.open&&data().lock.floor===f){
   guide('Сначала собери '+(3-data().lock.by)+'-й этаж. Тогда замок откроется.');
-  visual.rattle=performance.now();note(181,0,.14,.025);window.diorama?.react('react_undo_fail');
+  platform.haptic('error');visual.rattle=performance.now();note(181,0,.14,.025);window.diorama?.react('react_undo_fail');
   playMotion(q('.latch',rooms.children[f]),[{transform:'rotate(0)'},{transform:'rotate(-16deg)'},{transform:'rotate(13deg)'},{transform:'none'}],275);
   return;
  }
@@ -1620,20 +1799,22 @@ async function change(f,back){
  const updated=back?history.slice(0,-1):history+String(f);
  const next=replay(data(),updated);
  if(!next.valid){busy=false;return}
- rooms.querySelectorAll('.cue').forEach(b=>b.classList.remove('cue'));
+ rooms.querySelectorAll('.cue,.peek,.tutorial').forEach(b=>b.classList.remove('cue','peek','tutorial'));
  try{
    window.diorama?.react(back?'react_undo_fail':f===0?'look_floor_up':f===2?'look_floor_down':'move');
    await ride(f);
-   foley('pass');kitten.act('reach',back?parcel:j.querySelector('.place'));
+   foley('pass');platform.haptic('light');kitten.act('reach',back?parcel:j.querySelector('.place'));
    await exchange(f,back);
+   if(special?.mode==='weekly'&&special.day!==week()){pending.length=0;busy=false;newDay();return}
    if(runDay!==null&&runDay!==today()){pending.length=0;busy=false;newDay();showDaily();return}
    flags=next;state=flags.state;history=updated;
-   if(back){paint();await ride(flags.at)}
+   if(back){undos++;paint();await ride(flags.at)}
    const hit=!back&&row(state,f)===row(data().goal,f)&&row(before,f)!==row(state,f);
-   if(state===data().goal)recordWin();
-   paint();save();
+   const finished=state===data().goal;
+   const result=finished?recordWin():null;
+   paint();if(!finished)save();
    if(hit){
-    foley('order',Math.max(1,tally()));volley(j);
+    platform.haptic('medium');foley('order',Math.max(1,tally()));volley(j);
    }else if(!back&&!flags.failed)foley('success');
    if(wasLocked&&flags.open){
     const unlatched=rooms.children[data().lock.floor];
@@ -1643,6 +1824,7 @@ async function change(f,back){
    }
    if(!hit&&!back&&!flags.failed&&state!==data().goal)wrongOrder(f);
    if(flags.failed){
+    analytics('level_fail',{reason:'fragile',moves_used:history.length});platform.haptic('error');
     pending.length=0;
     if(window.diorama?.active&&!reduced.matches){
      window.diorama.react('react_undo_fail');
@@ -1650,7 +1832,12 @@ async function change(f,back){
     }
     missed();return;
    }
-   if(state===data().goal){pending.length=0;await keyFlight();victory();return}
+   if(finished){
+    pending.length=0;
+    const [ok]=await Promise.all([result,keyFlight().catch(()=>{})]);
+    if(!ok){modal('pendingWin','<div class="sheet"><h2>Подтвердить рейс</h2><p>Нет ответа сервера. Награда появится после проверки.</p>'+keyBtn('syncwin','Повторить',true)+linkBtn('replayLast','Вернуться к последнему ходу')+'</div>',false);return}
+    save();updateNav();victory();return;
+   }
  }catch(err){
    console.error(err);fx.replaceChildren();paint();
    if(state===data().goal)victory();
@@ -1660,17 +1847,35 @@ async function change(f,back){
  }
 }
 el('undo').onclick=()=>request(0,true);
-el('restart').onclick=()=>{if(busy||dialog.open)return;note(330);begin(level,false,runDay)};
-el('hint').onclick=()=>{
- if(busy||dialog.open||state===data().goal)return;
+el('restart').onclick=()=>{
+ if(busy||dialog.open||networkBusy)return;
+ if(history&&state!==data().goal&&!flags.failed)analytics('level_fail',{reason:'restart',moves_used:history.length});
+ note(330);begin(level,false,runDay,special)
+};
+el('hint').onclick=()=>giveHint(false);
+async function giveHint(unlocked){
+ if(busy||networkBusy||dialog.open||state===data().goal||flags.failed)return;
  const r=route(state,data(),flags);
  if(!r){undoHint=true;paint();window.diorama?.react('react_undo_fail');return}
+ const teaching=level<3&&mode()==='campaign'&&!best[level];
+ if(cue<0&&!teaching&&!unlocked){
+  if(x.hints){
+   if(!await transact('hint',{},()=>{x.hints--}))return;
+  }else if(offer('hint')){
+   page('Следующий ход','Посмотри видео, и Плюш покажет один оптимальный ход.',keyBtn('hintVideo','▶ Показать за видео',true),linkBtn('close','Вернуться'));
+   return;
+  }else if(signed()||platform.canReward||Date.now()-x.adHintAt<30000){
+   const delay=x.adHintAt+30000-Date.now();
+   return page('Подсказки',delay>0?'Повтори через '+Kit.timeLeft(delay)+'.':'Посмотри на крыше, готов ли подарок Плюша.',keyBtn('sets','Мои награды',true),linkBtn('close','К игре'));
+  }
+ }
  if(cue===-1)hints++;
  cue=Number(r[0]);paint();save();foley('hint');window.diorama?.react('react_hint');kitten.act('focus',rooms.children[cue].querySelector('.plate'));
  playMotion(rooms.children[cue],[{transform:'translateX(0)'},{transform:'translateX(1%)'},{transform:'translateX(0)'}],260);
 };
 function badge(n){return [1,2,3].map(i=>art('S',i>n)).join('')}
 function modal(kind,content,close=true){
+ platform.gameplay(false);
  bringHome();
  screen=kind;dialog.className=kind;
  dialog.innerHTML=(close?'<button class="round close" aria-label="Закрыть" data-do="close">'+icon('x')+'</button>':'')+content;
@@ -1679,6 +1884,8 @@ function modal(kind,content,close=true){
  target?.focus({preventScroll:true});
 }
 function shut(){
+ if(networkBusy||screen==='pendingWin')return;
+ platform.gameplay(true);
  if(screen==='missed'){dialog.close();screen='';request(0,true);return}
  if(screen==='victory'||screen==='finale'){showLevels(true);return}
  if(state===data().goal){victory();return}
@@ -1686,7 +1893,8 @@ function shut(){
 }
 function firstUnfinished(){for(let i=1;i<=levels.length;i++){const j=(level+i)%levels.length;if(!best[j])return j}return -1}
 function missed(){
- modal('missed','<div class="sheet">'+art('P')+'<h2 id="modalTitle">Не успели в срок</h2><p>Нужно собрать '+(3-data().fragile.floor)+'-й этаж за первые '+moves(data().fragile.limit)+'. Можно отменить ход и выбрать другой этаж.</p><div class="buttons"><button data-do="again" class="control">Заново</button><button data-do="close" class="control gold" data-main>Отменить ход</button></div></div>',false);
+ const extra=!special&&runDay===null&&!x.rescues.includes(level+1)&&offer('rescue')?keyBtn('rescue','▶ Вернуть ход и получить ещё 3'):'';
+ modal('missed','<div class="sheet">'+art('P')+'<h2 id="modalTitle">Не успели в срок</h2><p>Нужно собрать '+(3-data().fragile.floor)+'-й этаж за первые '+moves(data().fragile.limit)+'. Можно отменить ход и выбрать другой этаж.</p><div class="buttons"><button data-do="again" class="control">Заново</button><button data-do="close" class="control gold" data-main>Отменить ход</button></div>'+extra+'</div>',false);
 }
 
 // The shop shares a single coordinate system with the original 1672 by 941 roof illustration.
@@ -1752,7 +1960,8 @@ function terraceArt(){
  return {defs,prizes,repeat};
 }
 function openTerrace(){
- const tour=screen==='victory'&&level===0&&runDay===null&&reward===1&&!meta.built[0]&&keys()>0;
+ decorate();
+ const tour=!special&&screen==='victory'&&level===0&&runDay===null&&reward===1&&!meta.built[0]&&keys()>0;
  const skies=['Лунная ночь','Тёплый закат','Тихий снегопад','Северное сияние'];
  const costs=prices,trophies=gifts;
  const shelves=[
@@ -1897,10 +2106,15 @@ function openTerrace(){
  <div class="ter-note" role="status" aria-live="polite"></div>
  <div class="ter-continue" hidden><button type="button" class="control gold"></button></div>
  </div></div>`);
+ if(!tour){
+  const ready=haveHome()&&Date.now()-x.collectedAt>=DAY;
+  const sub=q('.ter-reward',dialog);
+  sub.innerHTML='<button class="rosette '+(ready?'harvest':'')+'" data-do="'+(ready?'collect':'sets')+'">'+(ready?icon('light')+'Забрать подсказку':'✦ Коллекции')+'</button>';
+ }
  const scene=q('.ter-roof',dialog),balance=q('.ter-balance',dialog),noteEl=q('.ter-note',dialog);
  const buttons=Array.from(dialog.querySelectorAll('.ter-buy'));
  const next=trophies.find(([d])=>meta.longest<d);
- q('.ter-reward',dialog).textContent=next?'✦  За серию в '+next[0]+' дней — «'+next[1]+'»':'✦  Все три украшения за серии собраны!';
+ if(tour)q('.ter-reward',dialog).textContent=next?'✦  За серию в '+next[0]+' дней — «'+next[1]+'»':'✦  Все три украшения за серии собраны!';
  const tabButtons=Array.from(dialog.querySelectorAll('.ter-tabs button'));
  const panes=Array.from(dialog.querySelectorAll('.ter-workshop [role=tabpanel]'));
  const skyButtons=Array.from(dialog.querySelectorAll('.ter-sky')),guestButtons=Array.from(dialog.querySelectorAll('.ter-visitor'));
@@ -1910,6 +2124,7 @@ function openTerrace(){
   if(tour)return meta.built[0]?'Плюш довольно мурчит.':'Купи лежанку за первый ключ.';
   if(selected===1)return (meta.extras&7)===7?'Меняй небо, когда захочешь.':'Открытое небо можно выбирать бесплатно.';
   if(selected===2)return 'Пригласи гостя. Нажми на него, чтобы поиграть.';
+  if(meta.built[1]&&window.diorama?.active)return 'Нажми на телескоп. Плюш покажет, как смотрит на звёзды.';
   if(meta.built.every(n=>n===3))return 'Всё готово! Загляни во вкладки «Небо» и «Гости».';
   return buttons.some(b=>b.dataset.state==='available')?'Нажми на цену, чтобы купить улучшение.':'За первую победу на каждом уровне даётся ключ.';
  }
@@ -1947,6 +2162,10 @@ function openTerrace(){
   });
   const prizesWon=trophies.filter(([d])=>meta.longest>=d).map(t=>t[1]);
   scene.dataset.weather=String(meta.sky);
+  window.roofBonus?.(scene,meta);
+  if(!tour&&haveHome()&&Date.now()-x.collectedAt>=DAY&&q('.rosette',dialog)){
+   const t=q('.rosette',dialog);t.dataset.do='collect';t.classList.add('harvest');t.innerHTML=icon('light')+'Забрать подсказку';
+  }
   skyButtons.forEach((b,i)=>{
    const owns=!i||!!(meta.extras&(1<<(i-1))), active=i===meta.sky,price=extraPrices[i-1];
    b.dataset.state=active?'active':owns?'owned':price>cash?'wait':'available';
@@ -1962,7 +2181,7 @@ function openTerrace(){
    q('[data-visitor="'+bit+'"]',scene).style.display=owns?'':'none';
    if(owns)installed.push(visitors[i]);
   });
-  scene.setAttribute('aria-label',['Крыша Плюша',skies[meta.sky],...installed,...prizesWon].join('. '));
+  scene.setAttribute('aria-label',['Крыша Плюша',skies[meta.sky]||['Тёплый дождь','Небо клуба','Персиковый рассвет'][meta.sky-4],...installed,...prizesWon].join('. '));
   if(tour){
    const bought=!!meta.built[0],target=firstUnfinished();
    sub.textContent=bought?'Лежанка на месте!':'«Обустроим мой уголок?»';
@@ -1976,7 +2195,7 @@ function openTerrace(){
   noteEl.textContent=prompt();
   window.diorama?.roof?.(scene,meta);
  }
- function claim(i){
+ async function claim(i){
   if(tour||!Number.isInteger(i)||i<0||i>=extraPrices.length)return false;
   const bit=1<<i;
   if(meta.extras&bit)return true;
@@ -1985,7 +2204,7 @@ function openTerrace(){
    noteEl.textContent='Не хватает ключей. Собери ещё '+coin(diff)+'.';
    playMotion(balance,[{transform:'scale(1)'},{transform:'scale(1.13)'},{transform:'scale(1)'}],240);return false;
   }
-  meta.extras|=bit;foley('key');return true;
+  return buy('extra',i,1,extraPrices[i]);
  }
  function welcome(bit){
   if(!(meta.extras&bit))return;
@@ -2005,27 +2224,28 @@ function openTerrace(){
   });
   playMotion(actor,frames,bird?700:1160,{easing:'linear'});
  }
- skyButtons.forEach((b,i)=>b.onclick=()=>{
+ skyButtons.forEach((b,i)=>b.onclick=async()=>{
   if(tour||i===meta.sky)return;
-  if(i&&!claim(i-1))return;
+  if(i&&!await claim(i-1))return;
   meta.sky=i;save();updateNav();refresh();
   noteEl.textContent=['Луна снова над домом.','Солнце садится за крышами.','Тише… Падает снег.','Смотри, как светится небо!'][i];
  });
- guestButtons.forEach((b,i)=>b.onclick=()=>{
+ guestButtons.forEach((b,i)=>b.onclick=async()=>{
   const bit=8<<i;
   if(meta.extras&bit){welcome(bit);return}
-  if(!claim(i+3))return;
+  if(!await claim(i+3))return;
   save();updateNav();refresh();noteEl.textContent=i?'К фонарю прилетел мотылёк.':'Синица уже на крыше!';
  });
  scene.querySelectorAll('[data-visitor]').forEach(a=>a.addEventListener('click',()=>welcome(+a.dataset.visitor)));
- buttons.forEach((b,i)=>b.onclick=()=>{
+ buttons.forEach((b,i)=>b.onclick=async()=>{
   const tier=meta.built[i];
   if(tier>=3||tour&&(i!==0||tier!==0))return;
-  if(!spend(i)){
+  if(keys()<costs[tier]){
    noteEl.textContent='Не хватает ключей. Собери ещё '+coin(Math.max(0,costs[tier]-keys()))+'.';
    playMotion(balance,[{transform:'scale(1)'},{transform:'scale(1.15)'},{transform:'scale(1)'}],310);
    return;
   }
+  if(!await buy('built',i,tier+1,costs[tier]))return;
   refresh();
   noteEl.textContent=meta.built.every(n=>n===3)?'Крыша готова! Плюш зовёт друзей на новоселье.':[[
    'Теперь у Плюша есть мягкая подушка.','Плюш устроился в плетёной корзинке.','Теперь и в прохладу лапкам тепло!'
@@ -2045,19 +2265,20 @@ function openTerrace(){
 
 
 function showLevels(force=false){
- if(!force&&(busy||dialog.open))return;
+ if(networkBusy||!force&&(busy||dialog.open))return;
  let cards='';
  const labels=['Первые доставки','Узор на полках','Секрет чердака','Этажи под замком','Двойной лифт','Хрупкий груз','Замки и два места','Доставка в срок','Над крышами'];
  levels.forEach((v,i)=>{
   if(i%4===0)cards+='<div class="chapter">'+labels[i/4]+'</div>';
   cards+='<button class="levelPick '+(best[i]?'solved':'')+'" data-level="'+i+'" title="'+v.name+'" aria-label="Уровень '+(i+1)+'. '+v.name+'. '+(best[i]?'Рекорд — '+moves(best[i]):'Ещё не пройден')+'" '+(i===level?'aria-current="true" data-main':'')+'>'+(i+1)+'<span class="badges">'+badge(starsAt(i))+'</span></button>';
  });
- modal('levels','<div class="sheet"><div class="levelsTop"><h2 class="padded" id="modalTitle">Уровни</h2></div><p>Пройдено '+done()+' из '+levels.length+' · Звёзд '+totalStars()+' из '+levels.length*3+'</p><div class="quick"><button class="control" data-do="roof">Крыша '+art('K')+' '+keys()+'</button><button class="control teal" data-do="day">Рейс дня</button></div><div class="pickGrid">'+cards+'</div><p class="aside">Можно выбрать любой уровень</p></div>');
+ modal('levels','<div class="sheet"><div class="levelsTop"><h2 class="padded" id="modalTitle">Уровни</h2></div><p>Пройдено '+done()+' из '+levels.length+' · Звёзд '+totalStars()+' из '+levels.length*3+'</p><div class="quick"><button class="control" data-do="timetable">Другие рейсы</button><button class="control teal" data-do="day">Рейс дня</button></div><div class="pickGrid">'+cards+'</div><p class="aside">Можно выбрать любой уровень</p></div>');
  const btn=q('[aria-current]',dialog);
  if(level>=8)dialog.scrollTop=Math.max(0,btn.offsetTop-dialog.clientHeight*.46);
+ if(done()===36)q('.quick',dialog).insertAdjacentHTML('beforebegin','<div class="night-start">'+keyBtn('night','Ночная смена №'+(x.night+1),true)+'</div>');
 }
 function help(){
- if(dialog.open||busy)return;
+ if(dialog.open||busy||networkBusy)return;
  const d=data(),keys=document.documentElement.dataset.input==='mouse'?'<p class="aside">Этажи выбираются клавишами 3, 2, 1. Z — отмена, H — подсказка, R — заново.</p>':'';
  let specific='';
  if(d.double)specific+='<p><b>Двойной лифт.</b> Правая вещь идёт на полку, левая занимает её место. Вытолкнутая вещь встаёт слева. В конце справа нужен ключ, слева — '+names[d.goal[10]]+'.</p>';
@@ -2068,61 +2289,363 @@ function help(){
  '<div class="rule">'+art('B')+'<span>Крайняя справа вещь <b>вернётся в лифт</b>. Её можно повезти на другой этаж.</span></div>'+
  '<div class="rule">'+art('A')+'<span>На вывеске справа виден заказ. Одна картинка означает три одинаковые вещи. Для разных вещей важен <b>порядок слева направо</b>.</span></div>'+
  '<div class="rule">'+art('K')+'<span>Собери все заказы и оставь ключ в лифте. За первую победу на уровне или в рейсе дня получишь <b>ключ для крыши</b>.</span></div>'+
- '<div class="rule">'+art('S')+'<span>Уложись в цель для трёх звёзд. До трёх лишних ходов — две. Подсказки бесплатны.</span></div>'+
- '<div class="rulesNote">'+keys+'<p class="aside">Нажми на Плюша, чтобы его погладить.</p><a class="guide-link" href="review.html" target="_blank" rel="noopener">Правила в картинках</a> · <a class="guide-link" href="plush.html?v=23" target="_blank" rel="noopener">Плюш в 3D</a></div><div class="buttons"><button data-main data-do="close" class="control gold">Понятно</button></div></div>');
+ '<div class="rule">'+art('S')+'<span>Уложись в цель для трёх звёзд. До трёх лишних ходов — две. Задержи палец на этаже, чтобы увидеть, что вернётся в кабину.</span></div>'+
+ '<div class="rulesNote">'+keys+'<p class="aside">Нажми на Плюша, чтобы его погладить.</p><a class="guide-link" href="review.html" target="_blank" rel="noopener">Правила в картинках</a></div><div class="buttons"><button data-main data-do="close" class="control gold">Понятно</button></div></div>');
+}
+// Shared pages use native dialogs and the same engraved controls as the house.
+const linkBtn=(doit,label)=>'<button class="link" data-do="'+doit+'">'+label+'</button>';
+const keyBtn=(doit,label,main=false)=>'<button class="control '+(main?'gold':'teal')+'" '+(main?'data-main ':'')+'data-do="'+doit+'">'+label+'</button>';
+const entry=(doit,glyph,title,desc,mark='›')=>'<button class="route-row" data-do="'+doit+'"><span class="seal">'+art(glyph)+'</span><span><b>'+title+'</b><small>'+desc+'</small></span><strong>'+mark+'</strong></button>';
+const labelDays=n=>n+' '+word(n,'день','дня','дней');
+function page(title,lead,content,footer='',kind=''){
+ modal('book '+kind,'<div class="sheet"><h2 class="padded" id="modalTitle">'+title+'</h2>'+(lead?'<p class="aside">'+lead+'</p>':'')+content+(footer?'<div class="bookFoot">'+footer+'</div>':'')+'</div>');
+}
+function settingsHome(){
+ const k=platform.kind,online=signed();
+ page('Настройки','', '<div class="triplet">'+
+  keyBtn('snd',icon(sound?'audio':'mute')+(sound?'Звук вкл.':'Звук выкл.'))+keyBtn('help',icon('help')+'Правила')+
+  '</div><div class="routes">'+
+  entry('levels','S','Уровни',done()+' из 36 пройдено')+
+  entry('timetable','P','Другие рейсы','Неделя, архив, ночная смена')+
+  entry('sets','A','Коллекции','Собирай подсказки на крыше')+
+  (online&&x.refCode?entry('invite','P','Позови соседа','Два бонуса за три уровня'):'')+
+  (platform.canNotify?entry('alerts','calendar','Напоминания',x.reminders?.hour?x.reminders.hour+':00 · местное время':'Выключены'):'')+
+  (platform.canPay?entry('shop','K','Лавка Плюша','Украшения и запас на потом'):'')+
+  (online?entry('sync','K','Сохранение в Telegram','Прогресс привязан к профилю'):entry('backup','K','Перенос прогресса','Экспорт и импорт кода'))+
+  '</div>',(coarse.matches&&window.enableTilt&&!reduced.matches?linkBtn('tilt',window.tiltOn?'Отключить наклон':'Включить наклон'):'')+
+  '<small class="build">Ключ от крыши · 2.4'+(k==='yandex'?' · Яндекс Игры':online?' · Telegram':'')+'</small>');
+}
+function timetable(){
+ resetWeek();
+ const n=x.weeklyWins.length;
+ page('Другие рейсы','Новые маршруты по знакомым крышам',
+ '<div class="routes">'+entry('day','calendar','Рейс дня',meta.last===today()?'Ключ уже у Плюша':'Новая головоломка каждый день')+
+ entry('week','S',Journeys.theme(week()),'Шесть доставок за неделю',n+'/6')+
+ entry('archive','K','Архив рейсов','Повтори любимый день')+
+ entry('night','B','Ночная смена',done()===36?'Бесконечный маршрут · №'+(x.night+1):'После всех уровней',done()===36?'›':done()+'/36')+'</div>',
+ linkBtn('levels','К уровням')+linkBtn('story','К игре'));
+}
+function weekly(){
+ resetWeek();
+ const w=week(),first=Array.from({length:6},(_,i)=>i+1).find(n=>!x.weeklyWins.includes(n));
+ const content=Array.from({length:6},(_,i)=>{
+  const n=i+1,won=x.weeklyWins.includes(n);
+  return '<button class="weekCard '+(won?'cleared':'')+'" data-do="weekPick" data-n="'+n+'">'+art(won?'S':['A','B','C','P','K','S'][i])+'<b>Рейс '+n+'</b><small>'+(won?'Готово':(5+i)+' '+word(5+i,'ход','хода','ходов'))+'</small></button>';
+ }).join('');
+ page(Journeys.theme(w),'Неделя с '+Kit.when(w)+' по '+Kit.when(w+6),
+ '<div class="weekGrid">'+content+'</div><p>'+(first?'Выполни все шесть заказов. На крыше до конца недели засияет луна.':'Луна светит на твоей крыше до конца недели!')+'</p>',
+ first?'<button data-main class="control gold" data-n="'+first+'" data-do="weekPick">Рейс '+first+' →</button>':keyBtn('roof','Посмотреть крышу',true));
+}
+function startSide(r){
+ if(!canStart(r))return timetable();
+ begin(level,sameRun(journey,r),null,r);
+}
+let archiveMonth;
+function calendar(offset=0){
+ const now=today(),anchor=new Date(now*DAY);
+ const dt=offset&&archiveMonth?new Date(Date.UTC(archiveMonth.getUTCFullYear(),archiveMonth.getUTCMonth()+offset,1)):
+  new Date(Date.UTC(anchor.getUTCFullYear(),anchor.getUTCMonth(),1));
+ const start=dt.getTime()/DAY,end=Date.UTC(dt.getUTCFullYear(),dt.getUTCMonth()+1,1)/DAY;
+ if(offset&&(start>now||end<=Kit.startDay))return;
+ archiveMonth=dt;
+ const month=dt.toLocaleDateString('ru',{month:'long',year:'numeric',timeZone:'UTC'});
+ const watchable=platform.canRewardFor('archive');
+ let cells=Array.from(['Пн','Вт','Ср','Чт','Пт','Сб','Вс'],s=>'<small>'+s+'</small>').join('');
+ cells+='<i></i>'.repeat((dt.getUTCDay()+6)%7);
+ for(let j=start;j<end;j++){
+  const won=x.dailyWins.includes(j),future=j>now||j<Kit.startDay&&j!==now,locked=!future&&j<now&&!archiveOpen(j)&&(watchable||signed());
+  cells+='<button data-do="date" data-d="'+j+'" '+(future?'disabled':'')+' class="'+(j===now?'now ':'')+(won?'cleared':locked?'pay':'')+'" aria-label="'+Kit.when(j)+(won?', пройден':locked?', закрыт':'')+'">'+(j-start+1)+(won?'<i>✓</i>':locked?'<i>▶</i>':'')+'</button>';
+ }
+ const nav='<div class="month"><button aria-label="Предыдущий месяц" data-do="prev" '+(start<=Kit.startDay?'disabled':'')+'>‹</button><b>'+month+'</b><button aria-label="Следующий месяц" data-do="next" '+(end>now?'disabled':'')+'>›</button></div>';
+ page('Архив рейсов','',nav+'<div class="dates">'+cells+'</div><p class="aside">'+(watchable&&!club()?'▶ Открой пропущенный день за видео. ':'')+'Архивные рейсы не меняют серию и не приносят ключи.</p>',linkBtn('day','Рейс дня')+linkBtn('timetable','Все режимы'),'calendar');
+}
+function openDate(day){
+ if(day===today())return showDaily();
+ if(day>=today()||day<Kit.startDay)return;
+ if(!archiveOpen(day)){
+  if(offer('archive')){
+   page(Kit.when(day),'Один просмотр откроет этот рейс навсегда.',
+    '<button class="control gold" data-do="unlock" data-d="'+day+'">▶ Открыть за видео</button>',linkBtn('archive','Назад')+(platform.canPay?linkBtn('shop','Клуб крыши'):''));
+   return;
+  }
+  if(signed())return page(Kit.when(day),'Сейчас нет доступных видео.',platform.canPay?keyBtn('shop','Клуб крыши'):'',linkBtn('archive','Назад'));
+  x.archive.push(day);save();
+ }
+ startSide({mode:'archive',n:1,day});
+}
+function freezeNotice(){
+ page('Спасём серию?','Вчера пропущен один рейс.',
+  '<div class="stamp">'+art('S')+'<b>'+labelDays(meta.streak)+' подряд</b></div>'+
+  '<p>'+(x.freezes?'Заморозка сохранит серию. Пройди сегодняшний рейс, чтобы её продолжить.':'Нет заморозок. За каждые семь дней подряд Плюш дарит одну.')+'</p>'+
+  (x.freezes?keyBtn('protect','Использовать · '+x.freezes+' в запасе',true):platform.canPay?keyBtn('shop','За заморозкой',true):''),
+  linkBtn('lose','Начать новую серию'));
 }
 function showDaily(){
- if(busy)return;
- newDay();
+ if(busy||networkBusy)return;
+ newDay();if(showFreeze())return freezeNotice();
  const won=meta.last===today(),started=daySave.history&&replay(daily(),daySave.history).state!==daily().goal;
- const target=daily(),n=streak(),isDaily=runDay!==null;
- const prize=gifts.find(([v])=>meta.longest<v);
+ const n=streak();
  const {defs,prizes}=terraceArt();
- const glyph=i=>'<svg class="prize" viewBox="'+['55 -19 158 158','610 84 158 158','401 -35 172 172'][i]+'" aria-hidden="true">'+(i===0?defs:'')+prizes[i]+'</svg>';
- const current=won?'Сегодня ключ уже у Плюша. Можно улучшить результат.':'Выполни все заказы и получи ключ. Возвращайся каждый день, чтобы продлить серию.';
- const label=started?'Продолжить рейс':won?'Играть ещё':'Начать рейс';
- modal('daily','<div class="sheet"><h2 class="padded" id="modalTitle">Ежедневный рейс</h2><div class="streak">'+art('S')+n+' '+word(n,'день','дня','дней')+' подряд</div><p>'+current+'</p><div class="trophyCase">'+gifts.map(([day,name],i)=>'<div class="trophy '+(meta.longest>=day?'won':'')+'">'+glyph(i)+'<b>'+(meta.longest>=day?'✓ ':'')+day+' '+word(day,'день','дня','дней')+'</b><span>'+name+'</span></div>').join('')+'</div><p class="aside">'+(prize?'Украшения остаются на крыше, даже если серия прервётся.':'Вся коллекция уже на крыше!')+'</p><div class="clock">До нового задания <strong id="countdown">'+resetClock()+'</strong></div><p class="aside">Новый рейс в 03:00 МСК · Цель '+moves(target.par)+(daySave.best?' · Рекорд '+daySave.best:'')+'</p><div class="buttons"><button data-do="startDay" data-main class="control gold">'+label+'</button></div>'+(isDaily?'<button class="link" data-do="story">Вернуться к уровням</button>':'')+'</div>');
+ const glyph=i=>'<svg viewBox="'+['55 -19 158 158','610 84 158 158','401 -35 172 172'][i]+'" aria-hidden="true">'+(i===0?defs:'')+prizes[i]+'</svg>';
+ const label=started?'Продолжить рейс':won?'Улучшить результат':'Начать рейс';
+ page('Рейс дня',Kit.when(today())+' · Цель '+moves(daily().par)+(daySave.best?' · Рекорд '+daySave.best:''),
+  '<div class="logbook"><div class="ribbon"><b>'+art('S')+(n?labelDays(n)+' подряд':'Начни серию сегодня')+'</b><span>❄ '+x.freezes+'</span></div>'+
+  '<div class="milestones">'+gifts.map(([d,title],i)=>'<div class="'+(meta.longest>=d?'won':'')+'">'+glyph(i)+'<b>'+(meta.longest>=d?'✓ ':'')+labelDays(d)+'</b><span>'+title+'</span></div>').join('')+'</div>'+
+  '<p class="aside">'+(won?'Сегодняшний ключ у Плюша!':'За семь дней подряд получишь заморозку серии.')+'</p></div>'+
+  '<div class="departure">'+keyBtn('startDay',label,true)+'<span>До нового рейса <b id="countdown">'+resetClock()+'</b></span></div>'+
+  '<div class="routes">'+entry('archive','calendar','Архив','Рейсы прошлых дней')+entry('week','S',Journeys.theme(week()),'Событие недели',x.weeklyWins.length+'/6')+'</div>',
+  (won&&daySave.best?linkBtn('share','Поделиться рейсом'):'')+(platform.canNotify?linkBtn('alerts','Напоминания'):'')+linkBtn('timetable','Все режимы')+(runDay!==null||special?linkBtn('story','К игре'):''),'dailyBook');
 }
+async function shareDay(story=false){
+ const d=runDay??today(),used=runDay!==null&&state===data().goal?history.length:daySave.best;
+ if(!used)return;
+ const card=Kit.result(d,used,daily(d).par,streak()),url=platform.dailyLink(Kit.stamp(d));
+ let status;
+ try{status=await platform.share({url,text:card.text,day:d,story})}catch{status='failed'}
+ if(status==='failed'){
+  const box=document.createElement('textarea');
+  box.setAttribute('aria-label','Результат и ссылка');box.readOnly=true;box.value=card.text+'\n'+url;
+  page('Мой рейс','Скопируй результат и отправь друзьям.','<div id="resultText"></div>',linkBtn('day','К рейсу дня'));
+  el('resultText').appendChild(box);box.select();
+ }else if(status!=='cancelled'){
+  analytics('daily_share',{method:status,day:d});
+  toast(status==='copied'?'Результат и ссылка скопированы.':'Карточка рейса готова.');
+ }
+}
+function setPage(){
+ const rows=Kit.collections(meta).map(({name,checks,parts,art:g},i)=>{
+  const n=checks.filter(Boolean).length;
+  return '<div class="collection"><span class="seal">'+art(g)+'</span><div><b>'+name+'</b><progress value="'+n+'" max="3"></progress><small>'+parts.map((p,j)=>(checks[j]?'✓ ':'')+p).join(' · ')+'</small></div><b>'+n+'/3</b></div>';
+ }).join('');
+ const left=x.collectedAt+DAY-Date.now();
+ const gift=haveHome()?(left>0?'<p>Следующий сбор через '+Kit.timeLeft(left)+'</p>':keyBtn('collect','Забрать подсказку',true)):'<p class="aside">Обустрой крышу и получай подсказку раз в сутки.</p>';
+ const video=x.giftAt+DAY<=Date.now()&&offer('gift')?keyBtn('gift','▶ Подарок Плюша'):'';
+ page('Коллекции','За каждый полный набор Плюш подарит подсказку.',rows+gift+video,
+  (x.rain||x.dawn||x.charm||club()?linkBtn('wardrobe','Мой декор'):'')+linkBtn('roof','На крышу')+(platform.canPay?linkBtn('shop','Лавка'):'')+(x.refCode?linkBtn('invite','Позови соседа'):''));
+}
+function wardrobe(){
+ const sky=(id,name,artwork)=>entry('sky'+id,artwork,name,id===meta.sky?'Сейчас на крыше':'Выбрать небо',id===meta.sky?'✓':'›');
+ page('Мой декор','Украшения Плюша на крыше','<div class="routes">'+
+  (x.charm?entry('charm','P','Сапфировый бант',wearCharm?'Сменить на бирюзовый':'Надеть на Плюша',wearCharm?'✓':'›'):'')+
+  (x.rain?sky(4,'Тёплый дождь','A'):'')+(x.dawn?sky(6,'Персиковый рассвет','C'):'')+
+  (club()?sky(5,'Небо клуба','S'):'')+sky(0,'Лунная ночь','K')+'</div>',linkBtn('sets','Коллекции')+linkBtn('roof','На крышу'));
+}
+function alerts(){
+ const h=x.reminders?.hour;
+ page('Напоминания','Время по твоему часовому поясу. Не больше двух сообщений в сутки.',
+  '<div class="routes">'+[10,19].map(t=>entry('at'+t,'calendar',t+':00','Новый рейс',h===t?'✓':'›')).join('')+
+  entry('risk','S','Серия под угрозой','От трёх дней подряд, за три часа до сброса',x.reminders?.risk?'✓':'○')+
+  entry('at0','B','Отключить всё','Без уведомлений',h?'›':'✓')+'</div>',linkBtn('settings','Настройки'));
+}
+async function saveAlerts(cmd){
+ if(!platform.canNotify)return;
+ const r=x.reminders||{};
+ if(cmd==='risk'&&!r.hour)return toast('Сначала выбери время напоминания.');
+ const hour=cmd==='risk'?r.hour:(Number(cmd.slice(2))||null);
+ try{
+  if(hour&&!r.hour&&!await platform.requestWriteAccess())return toast('Отправка сообщений выключена.');
+  const a=await platform.request('reminders',{hour,risk:!!hour&&(cmd==='risk'?!r.risk:!!r.risk),timezone:platform.timezone});
+  applyAuthority(a.state);alerts();
+ }catch{toast('Настройки не сохранились. Попробуй ещё раз.')}
+}
+const goods=[
+ ['welcome','Новоселье',65,'5 подсказок, 2 заморозки и лампа','K'],
+ ['freeze','Заморозка',25,'Спасает один пропущенный день','S'],
+ ['freeze3','Три заморозки',60,'Запас на три пропуска','S'],
+ ['quiet','Тихая ночь',225,'Навсегда без авторекламы, 3 подсказки в день','B'],
+ ['club','Клуб крыши',135,'Архив, 5 подсказок в день, 2 заморозки в месяц, небо и гость месяца. Автопродление каждые 30 дней','P'],
+ ['rain','Тёплый дождь',75,'Новое небо для крыши навсегда','A'],
+ ['dawn','Персиковый рассвет',95,'Утреннее небо для крыши навсегда','C'],
+ ['charm','Сапфировый бант',60,'Сменный бант Плюша на крыше','P']
+];
+function storePage(){
+ if(!platform.canPay)return;
+ const rows=goods.filter(([id])=>id==='welcome'?!!best[4]&&!x.welcome:id==='club'?!club():!x[id]).map(([id,title,cost,desc,g])=>
+  entry('pay_'+id,g,title,desc,cost+' ★')).join('');
+ page('Лавка Плюша','Оплата в Telegram Stars. Подтверди покупку в окне Telegram.',
+ '<div class="routes">'+rows+'</div>',linkBtn('sets','Коллекции')+linkBtn('day','Рейс дня')+linkBtn('refresh','Проверить оплаты'));
+}
+async function pay(id){
+ if(!platform.canPay||networkBusy)return;
+ networkBusy=true;
+ try{
+  const status=await platform.invoice(id);
+  if(status==='paid'){
+   applyAuthority(platform.state);decorate();updateNav();save();
+   if(['rain','dawn','charm'].includes(id))wardrobe();else if(showFreeze())freezeNotice();else storePage();
+   toast('Покупка получена!');
+  }else if(status!=='cancelled')toast(status==='pending'?'Платёж проверяется. Нажми «Проверить оплаты» позже.':'Счёт не открылся. Попробуй позже.');
+ }catch{toast('Оплата сейчас недоступна.')}
+ finally{networkBusy=false}
+}
+async function invite(){
+ if(!signed()||!x.refCode)return;
+ const url=platform.inviteLink(x.refCode);
+ if(!url)return;
+ let result;
+ try{result=await platform.share({url,text:'Стать соседями в «Ключе от крыши»? Пройди три уровня. Оба получим ёжика и две подсказки!'})}catch{}
+ if(result==='copied')toast('Ссылка скопирована.');
+ if(!result||result==='failed')toast('Не получилось поделиться. Попробуй ещё раз.');
+}
+
+async function command(cmd,b){
+ if(!cmd||networkBusy||platform.paused)return;
+ switch(cmd){
+ case 'close':return shut();
+ case 'story':return begin(level,true);
+ case 'levels':return showLevels(true);
+ case 'again':return begin(level,false,runDay,special);
+ case 'roof':return openTerrace();
+ case 'day':return showDaily();
+ case 'startDay':if(newDay()||showFreeze())return showDaily();return begin(level,true,today());
+ case 'share':return shareDay();
+ case 'storycard':return shareDay(true);
+ case 'archive':return calendar();
+ case 'prev':return calendar(-1);
+ case 'next':return calendar(1);
+ case 'date':return openDate(+b.dataset.d);
+ case 'unlock':{
+  const day=+b.dataset.d;
+  if(await watch('archive',{day})){
+   if(!x.archive.includes(day))x.archive.push(day);
+   save();openDate(day);
+  }return;
+ }
+ case 'week':return weekly();
+ case 'weekPick':return startSide({mode:'weekly',day:week(),n:+b.dataset.n});
+ case 'night':
+  if(done()<36)return page('Ночная смена','Пройди все 36 уровней, чтобы открылась бесконечная смена с новыми заказами.',
+   '<progress max="36" value="'+done()+'"></progress><p>Готово '+done()+' из 36</p>',keyBtn('levels','Выбрать уровень',true));
+  return startSide({mode:'night',day:0,n:x.night+1});
+ case 'advance':{
+  if(special?.mode==='weekly'){
+   const next=[1,2,3,4,5,6].find(n=>!x.weeklyWins.includes(n));
+   return next?startSide({mode:'weekly',n:next,day:week()}):openTerrace();
+  }
+  if(special?.mode==='night')return startSide({mode:'night',day:0,n:x.night+1});
+  return calendar();
+ }
+ case 'protect':
+  if(showFreeze()&&x.freezes>0&&await transact('freeze',{},()=>Kit.rescue(meta,x,today()))){
+   analytics('streak_frozen',{days:meta.streak});save();updateNav();showDaily();toast('Серия сохранена. Пройди сегодняшний рейс!');
+  }return;
+ case 'lose':
+  if(showFreeze()){lostStreak(meta.streak,meta.last);x.declined=today();save()}
+  return showDaily();
+ case 'sets':return setPage();
+ case 'collect':
+  if(haveHome()&&Date.now()-x.collectedAt>=DAY&&await transact('collect',{},()=>{x.hints++;x.collectedAt=Date.now()})){
+   save();updateNav();foley('order',2);platform.haptic('medium');
+   if(screen==='terrace')openTerrace();else setPage();
+   toast('Плюш дарит подсказку! В запасе '+x.hints);
+  }return;
+ case 'gift':
+  if(x.giftAt+DAY<=Date.now()&&await watch('gift')){
+   const k=signed()?platform.lastReward?.keys:Math.random()<.5;
+   if(!signed()){if(k)x.bonus++;else x.hints++;x.giftAt=Date.now()}
+   save();updateNav();setPage();toast(k?'Плюш принёс ключ!':'Плюш принёс подсказку!');
+  }return;
+ case 'double':
+  if(reward===1&&!x.doubled.includes(doubleID())&&await watch('double',round())){
+   if(!signed()){x.bonus++;x.doubled.push(doubleID())}
+   save();updateNav();b.remove();q('.reward',dialog).innerHTML=art('K')+'<b>+2</b> Двойная награда!';
+  }return;
+ case 'hintVideo':
+  if(await watch('hint')){x.adHintAt=Date.now();shut();giveHint(true)}return;
+ case 'rescue':
+  if(!flags.failed||x.rescues.includes(level+1)||special)return;
+  if(!await watch('rescue',{n:level+1,history}))return;
+  if(!signed())x.rescues.push(level+1);
+  dialog.close();screen='';save();request(0,true);toast('Ещё три хода на хрупкий груз!');return;
+ case 'wardrobe':return wardrobe();
+ case 'charm':if(x.charm){wearCharm=!wearCharm;save();openTerrace()}return;
+ case 'sky0':case 'sky4':case 'sky5':case 'sky6':
+  if(({sky0:true,sky4:x.rain,sky5:club(),sky6:x.dawn})[cmd]){meta.sky=Number(cmd.slice(-1));save();openTerrace()}return;
+ case 'sync':
+  page('Облачный профиль','В Telegram сохраняются проверенные рейсы, серия и покупки. Локальная копия браузера остаётся на устройстве.',
+  '<p>Пройдено '+done()+' из 36</p>',linkBtn('settings','Настройки'));return;
+ case 'replayLast':
+  if(screen!=='pendingWin')return;
+  history=history.slice(0,-1);save();return begin(level,true,runDay,special);
+ case 'syncwin':{
+  if(newDay()){if(!dialog.open)showDaily();return}
+  if(await recordWin()){paint();save();victory()}return;
+ }
+ case 'timetable':return timetable();
+ case 'invite':return invite();
+ case 'shop':return storePage();
+ case 'alerts':return alerts();
+ case 'at0':case 'at10':case 'at19':case 'risk':return saveAlerts(cmd);
+ case 'settings':return settingsHome();
+ case 'backup':return backupPanel();
+ case 'snd':el('sound').click();return settingsHome();
+ case 'tilt':if(window.tiltOn)window.stopTilt();else if(!await window.enableTilt())return toast('Датчик недоступен.');return settingsHome();
+ case 'help':dialog.close();screen='';return help();
+ case 'refresh':
+  await platform.load();applyAuthority(platform.state);decorate();updateNav();save();return showFreeze()?freezeNotice():storePage();
+ }
+ if(cmd.startsWith('pay_'))return pay(cmd.slice(4));
+}
+function doubleID(){return mode()+'_'+(runDay??level+1)}
 function victory(){
  const count=history.length,v=grade(count,data().par),next=firstUnfinished(),day=runDay!==null;
- const final=!day&&next===-1&&reward===1;
+ const final=!day&&!special&&next===-1&&reward===1;
  const target=next<0?(level+1)%levels.length:next;
- const title=day?'Рейс дня выполнен!':final?'Мы на крыше!':v===3?'Идеальная доставка!':'Все заказы на месте!';
- const sub=day?'Рейс дня · '+streak()+' '+word(streak(),'день','дня','дней')+' подряд':'Уровень '+(level+1)+' · '+data().name;
+ const title=special?{weekly:'Рейс выполнен!',archive:'Доставка из архива',night:'Смена удалась!'}[special.mode]:
+  day?'Рейс дня выполнен!':final?'Мы на крыше!':v===3?'Идеальная доставка!':'Все заказы на месте!';
+ const sub=special?(special.mode==='archive'?Kit.when(special.day):data().name):
+  day?'Рейс дня · '+labelDays(streak())+' подряд':'Уровень '+(level+1)+' · '+data().name;
  const record=day?daySave.best:best[level];
- const opening=!day&&!final&&level===0&&reward===1&&!meta.built[0]&&keys()>0;
- const message=opening?'«Купим мне лежанку на крышу?»':earned?'На крыше ждёт «'+earned+'»!':final?'Все '+levels.length+' уровней пройдены!':reward?'Новый ключ для крыши Плюша!':v===3?'Самый короткий путь!':'Сэкономь '+moves(count-data().par)+' для трёх звёзд.';
- const action=opening?'<button class="control gold first-glow" data-main data-do="roof">На крышу!</button>':day?'<button class="control gold" data-main data-do="story">К игре</button>':final?'<button class="control gold" data-main data-do="roof">На крышу!</button>':'<button class="control gold" data-main data-level="'+target+'">Уровень '+(target+1)+'</button>';
- modal(final?'finale':'victory','<div class="winArt"><div class="rays"></div><div id="perch"></div><div class="prizeKey">'+art('K')+'</div><div class="rating" role="img" aria-label="'+v+' из 3 звёзд">'+badge(v)+'</div></div><div class="sheet"><div class="smallTitle">'+sub+'</div><h2 id="modalTitle">'+title+'</h2><div class="shortResult">'+moves(count)+' · '+(final?totalStars()+' из '+levels.length*3+' звёзд':'Цель '+data().par+' · Рекорд '+record)+'</div><p class="reward">'+(reward?art('K')+'<b>+1</b> ':'')+message+'</p><div class="buttons"><button class="control" data-do="again">Ещё раз</button>'+action+'</div><div class="footLinks"><button class="link" data-do="levels">'+icon('grid')+'Уровни</button>'+(opening?'<button class="link" data-level="'+target+'">Уровень '+(target+1)+' →</button>':final?'':'<button class="link" data-do="roof">На крышу '+art('K')+keys()+'</button>')+'</div></div>',false);
+ const opening=!special&&!day&&!final&&level===0&&reward===1&&!meta.built[0]&&keys()>0;
+ const message=opening?'«Купим мне лежанку на крышу?»':earned?'На крыше ждёт «'+earned+'»!':
+  special?.mode==='weekly'&&x.weeklyWins.length===6?'До конца недели на крыше светит луна!':
+  day&&reward&&streak()%7===0?'Ещё одна заморозка в запасе!':final?'Все 36 уровней пройдены!':reward?'Новый ключ для крыши Плюша!':v===3?'Самый короткий путь!':'Сэкономь '+moves(count-data().par)+' для трёх звёзд.';
+ const action=special?keyBtn('advance',special.mode==='archive'?'К архиву':special.mode==='weekly'&&x.weeklyWins.length===6?'На крышу!':'Дальше →',true):
+  day?keyBtn('share','Поделиться рейсом',true):final?keyBtn('night','Ночная смена',true):opening?keyBtn('roof','На крышу!',true):
+  '<button class="control gold" data-main data-level="'+target+'">Уровень '+(target+1)+'</button>';
+ const shortage=meta.built.some(n=>n<3&&prices[n]>keys())||extraPrices.some((p,i)=>!(meta.extras&1<<i)&&p>keys());
+ const video=reward===1&&!special&&shortage&&!x.doubled.includes(doubleID())&&offer('double')?linkBtn('double','▶ Удвоить ключи'):'';
+ const deal=platform.canPay&&!special&&!day&&level===4&&!x.welcome?linkBtn('shop','Новоселье · 65 ★'):'';
+ const result=day?Kit.result(runDay,count,data().par,streak()):null;
+ const card=day?'<div class="miniCard"><span aria-hidden="true">'+result.icons.join('<br>')+'</span><b>№'+Kit.stamp(runDay)+'<br>'+result.score+'</b></div>':'';
+ modal(final?'finale':'victory','<div class="winArt"><div class="rays"></div><div id="perch"></div><div class="prizeKey">'+art('K')+'</div><div class="rating" role="img" aria-label="'+v+' из 3 звёзд">'+badge(v)+'</div></div><div class="sheet"><div class="smallTitle">'+sub+'</div><h2 id="modalTitle">'+title+'</h2>'+
+ (card||'<div class="shortResult">'+moves(count)+' · Цель '+data().par+(!special?' · Рекорд '+record:'')+'</div>')+
+ '<p class="reward">'+(reward?art('K')+'<b>+1</b> ':'')+message+'</p><div class="buttons">'+
+ (day?linkBtn('story','К игре'):keyBtn('again','Ещё раз'))+action+'</div><div class="footLinks">'+
+ linkBtn('levels',icon('grid')+'Уровни')+(opening?'<button class="link" data-level="'+target+'">Уровень '+(target+1)+' →</button>':day?linkBtn('day','Календарь'):linkBtn('roof','На крышу '+art('K')+keys()))+
+ '</div>'+video+deal+(day&&platform.canStory?linkBtn('storycard','В историю'):'')+'</div>',false);
  el('perch').appendChild(plush);kitten.act('win');kitten.wake();
  dialog.querySelectorAll('.rating i').forEach((a,i)=>{
-  playMotion(a,[{transform:'translateY(22%) scale(.12)',opacity:0},{transform:'scale(1.2)',opacity:1,offset:.72},{transform:'none'}],350,{delay:110+i*128,fill:'backwards'})
+  playMotion(a,[{transform:'translateY(22%) scale(.12)',opacity:0},{transform:'scale(1.2)',offset:.72},{transform:'none'}],350,{delay:110+i*128,fill:'backwards'})
  });
 }
+async function nextLevel(n){
+ if(!validIndex(n)||networkBusy)return;
+ if(screen==='victory'&&!special&&runDay===null&&level>=5&&n!==level&&platform.kind==='yandex'){
+  networkBusy=true;
+  try{await platform.interstitial(level+1,!!x.quiet)}catch{}finally{networkBusy=false}
+ }
+ begin(n,n===level&&(runDay!==null||!!special));
+}
+
 dialog.addEventListener('cancel',e=>{e.preventDefault();shut()});
 dialog.onclick=e=>{
  const b=e.target.closest('button');
  if(!b){if(e.target===dialog){const rect=dialog.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)shut()}return}
+ if(networkBusy||platform.paused)return;
  if(b===plush){kitten.act('pet');foley('pet');window.diorama?.react('wink');return}
  if(b.hasAttribute('data-level')){
   const n=Number(b.dataset.level);
-  if(n===level&&screen==='levels'&&runDay===null&&state!==data().goal)shut();
-  else begin(n,n===level&&runDay!==null);
+  if(n===level&&screen==='levels'&&!special&&runDay===null&&state!==data().goal)shut();
+  else nextLevel(n);
   return;
  }
- const cmd=b.dataset.do;
- if(cmd==='close')shut();
- if(cmd==='levels')showLevels(true);
- if(cmd==='again')begin(level,false,runDay);
- if(cmd==='roof')openTerrace();
- if(cmd==='day')showDaily();
- if(cmd==='startDay'){newDay();begin(level,true,today())}
- if(cmd==='story')begin(level,true,null);
+ command(b.dataset.do,b).catch(()=>toast('Не удалось выполнить действие. Попробуй ещё раз.'));
 };
 el('levels').onclick=()=>showLevels();
-el('number').onclick=()=>{if(runDay!==null)showDaily();else showLevels()};
+el('number').onclick=()=>{if(busy||networkBusy||dialog.open)return;if(special)timetable();else if(runDay!==null)showDaily();else showLevels()};
 el('help').onclick=help;
-el('home').onclick=()=>{if(!busy&&!dialog.open)openTerrace()};
+el('home').onclick=()=>{if(!busy&&!networkBusy&&!dialog.open)openTerrace()};
 el('day').onclick=()=>{if(!busy&&!dialog.open)showDaily()};
 document.addEventListener('keydown',e=>{
  if(e.altKey||e.ctrlKey||e.metaKey||e.repeat||dialog.open)return;
@@ -2132,12 +2655,14 @@ document.addEventListener('keydown',e=>{
  if(action){e.preventDefault();el(action).click()}
 });
 
+let backupPanel;
 // RK2 is a portable snapshot. Its checksum detects copying errors, not ownership.
 (()=>{
  const prefix='RK2-', maxCode=40000;
  const snapshot=()=>({
   level,best:[...best],history:story.history||'',hints:int(story.hints),sound,
-  meta:{...meta,built:[...meta.built]},daySave:{...daySave},playingDay:runDay
+  meta:{...meta,built:[...meta.built]},daySave:{...daySave},playingDay:runDay,
+  extra:Kit.local(x,meta,today(),week()),journey,away:!!special,proofs
  });
  const check=ok=>{if(!ok)throw new Error('Invalid save')};
  function checksum(bytes){
@@ -2171,6 +2696,10 @@ document.addEventListener('keydown',e=>{
    slice.forEach((n,j)=>{if(n)put(n-levels[i+j].par)});
   }
   path(s.history);path(d.history);
+  if(s.extra){
+   const ext=new TextEncoder().encode(JSON.stringify([s.extra,s.journey??null,!!s.away,s.proofs||{}]));
+   check(bytes.length+ext.length<29990);bytes.push(1,...ext);
+  }
   const crc=checksum(bytes);
   for(let k=0;k<4;k++)bytes.push((crc>>>(k*8))&255);
   return prefix+btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -2217,14 +2746,26 @@ document.addEventListener('keydown',e=>{
     const n=get()+levels[i+j].par;check(Number.isSafeInteger(n));records[i+j]=n;
    }
   }
-  check(records.filter(Boolean).length+m.dailyCount>=spent(m));
-  const route=path();d.history=path();check(cursor===end);
+
+  const route=path();d.history=path();
   const s={level:index,sound:!!(bits&64),history:route,hints:h,best:records,meta:m,daySave:d,playingDay:bits&128?day:null};
+  if(cursor<end){
+   check(byte()===1);
+   const [ext,run,away,proof]=JSON.parse(new TextDecoder().decode(bytes.slice(cursor,end)));
+   check(typeof ext==='object'&&ext&&typeof away==='boolean');
+   check(!Array.isArray(ext)&&proof&&typeof proof==='object'&&!Array.isArray(proof));
+   check(Object.entries(proof).every(([key,path])=>/^(?:[1-9]|[12]\d|3[0-6])$/.test(key)&&typeof path==='string'&&/^[012]*$/.test(path)));
+   check(run===null||(['night','archive','weekly'].includes(run?.mode)&&Number.isSafeInteger(run.n)&&run.n>0&&
+    Number.isSafeInteger(run.day)&&run.day>=0&&run.day<=day&&typeof run.history==='string'&&/^[012]*$/.test(run.history)));
+   Object.assign(s,{extra:ext,journey:run,away,proofs:proof});
+  }
+  check(records.filter(Boolean).length+m.dailyCount+int(s.extra?.bonus)>=spent(m));
   check(pack(s)===code);
   const validRun=(l,h,b)=>{
    const r=replay(l,h);check(r.valid&&!r.failed&&(r.state!==l.goal||(b&&b<=h.length)));
   };
-  validRun(levels[index],route,records[index]);
+  const l=levels[index];
+  validRun(l.fragile&&s.extra?.rescues?.includes(index+1)?{...l,fragile:{...l.fragile,limit:l.fragile.limit+3}}:l,route,records[index]);
   const task=daily(day);
   check(!d.best||(m.last===day&&d.best>=task.par));
   validRun(task,d.history,d.best);
@@ -2238,17 +2779,18 @@ document.addEventListener('keydown',e=>{
   }catch{return false}
   best.splice(0,best.length,...s.best);
   Object.assign(meta,s.meta);
+  x=Kit.local(s.extra,meta,today(),week());journey=s.journey||null;proofs=s.proofs||{};Kit.grantSets(meta,x);decorate();
   story={history:s.history,hints:s.hints};daySave=s.daySave;
   sound=s.sound;soundIcon();
   if(!sound&&audio){const old=audio;audio=null;old.close().catch(()=>{})}
-  begin(s.level,true,s.playingDay);
+  begin(s.level,true,s.playingDay,s.away&&canStart(journey)?journey:null);
   return true;
  }
  function info(s){
-  const m=s.meta,count=s.best.filter(Boolean).length;
+  const m=s.meta,count=s.best.filter(Boolean).length,x=Kit.local(s.extra,m,today(),week());
   return [s.level+1,count,s.best.reduce((sum,n,i)=>sum+(n?grade(n,levels[i].par):0),0),
-   count+m.dailyCount-spent(m),m.last>=today()-1?m.streak:0,m.longest,
-   m.built.reduce((n,x)=>n+x,0)+m.extras.toString(2).split('1').length-1];
+   count+m.dailyCount+int(s.extra?.bonus)-spent(m),m.last>=today()-1?m.streak:0,m.longest,
+   m.built.reduce((n,x)=>n+x,0)+m.extras.toString(2).split('1').length-1,x.hints,x.freezes,x.weeklyWins.length,x.night];
  }
  const message=(node,text,bad=false)=>{node.textContent=text;node.classList.toggle('bk-error',bad)};
  const feedback='<div class="bk-feedback" role="status" aria-live="polite"></div>';
@@ -2256,7 +2798,7 @@ document.addEventListener('keydown',e=>{
  const storageError='Браузер заблокировал сохранение. Проверь доступ к памяти и свободное место. Прогресс не изменён.';
  function confirmImport(next){
   const before=snapshot(),a=info(before),b=info(next);
-  const labels=['Уровень','Пройдено','Звёзды','Ключи','Серия дней','Рекорд серии','Улучшения'];
+  const labels=['Уровень','Пройдено','Звёзды','Ключи','Серия дней','Рекорд серии','Улучшения','Подсказки','Заморозки','Рейсы недели','Ночные смены'];
   const rows=labels.map((name,i)=>'<tr><th scope="row">'+name+'</th><td>'+a[i]+'</td><td>'+b[i]+'</td></tr>').join('');
   const oldDay=next.daySave.day!==today()?' Сегодняшний рейс начнётся сначала.':'';
   modal('settings','<div class="sheet bk-sheet">'+title('Импорт')+
@@ -2276,43 +2818,19 @@ document.addEventListener('keydown',e=>{
   };
  }
  function settings(importing=false){
-  const canTilt=window.diorama?.active&&coarse.matches&&!reduced.matches&&'DeviceOrientationEvent' in window&&typeof window.enableTilt==='function';
-  const soundLabel=()=>icon(sound?'audio':'mute')+'Звук <i aria-hidden="true"></i>';
-  const switcher='<div class="bk-switches"><button id="bkSound" aria-pressed="'+sound+'">'+soundLabel()+'</button>'+
-   (canTilt?'<button id="bkTilt" aria-label="Наклон устройства"><svg class="icon" viewBox="0 0 24 24"><g transform="rotate(20 12 12)"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></g></svg>Наклон</button>':'')+
-   '<button id="bkHelp">'+icon('help')+'Правила</button></div>';
-  const heading='<div class="bk-title">'+art('K')+'Перенос прогресса</div>';
+  const switcher='<div class="bk-switches"><button data-do="settings">‹ Настройки</button></div>';
   const summary='<div class="bk-summary"><span>Пройдено '+done()+' из '+levels.length+'</span><span>'+art('S')+totalStars()+'</span><span>'+art('K')+keys()+'</span></div>';
-  modal('settings','<div class="sheet bk-sheet">'+title('Настройки')+switcher+
-   '<div class="bk-main">'+heading+summary+'<div class="bk-tabs" role="group" aria-label="Перенос прогресса">'+
+  modal('settings','<div class="sheet bk-sheet">'+title('Перенос прогресса')+switcher+
+   '<div class="bk-main">'+summary+'<div class="bk-tabs" role="group" aria-label="Перенос прогресса">'+
    '<button data-main id="bkExport" aria-pressed="true">Экспорт</button>'+
    '<button id="bkImport" aria-pressed="false">Импорт</button></div>'+
    '<div id="bkPanel"></div></div></div>');
-  el('bkHelp').onclick=()=>{shut();help()};
-  el('bkSound').onclick=()=>{
-   el('sound').click();el('bkSound').innerHTML=soundLabel();el('bkSound').setAttribute('aria-pressed',String(sound));
-   if(el('bkCopy')&&!el('bkCopy').disabled)el('bkCode').value=pack(snapshot());
-  };
-  if(canTilt)el('bkTilt').setAttribute('aria-pressed',String(window.tiltOn===true));
-  if(canTilt)el('bkTilt').onclick=async e=>{
-   const button=e.currentTarget,notice=q('.bk-feedback',dialog);
-   if(window.tiltOn){
-    window.stopTilt();button.setAttribute('aria-pressed','false');
-    message(notice,'Наклон выключен.');return;
-   }
-   let ok=false;
-   button.disabled=true;
-   try{ok=!reduced.matches&&await window.enableTilt()}catch{}
-   button.disabled=false;
-   button.setAttribute('aria-pressed',String(ok));
-   message(notice,ok?'Наклон включён.':'Не удалось включить наклон. Проверь доступ к датчику.',!ok);
-  };
   let draft='';
   function panel(isImport){
    if(el('bkVerify'))draft=el('bkCode').value;
    el('bkExport').setAttribute('aria-pressed',String(!isImport));
    el('bkImport').setAttribute('aria-pressed',String(isImport));
-   const hint=isImport?'Вставь код с другого устройства. Сначала сравни оба сохранения.':'В коде уровни, крыша, серия и текущий ход. Обновляй копию после игры.';
+   const hint=isImport?'Вставь код с другого устройства. Сначала сравни оба сохранения.':'Код сохранит уровни, рейсы, крышу и награды. Обновляй копию после игры.';
    el('bkPanel').innerHTML='<label for="bkCode">'+hint+'</label>'+
     '<textarea id="bkCode" rows="2" dir="ltr" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Код сохранения" '+
     (isImport?'placeholder="RK2-…"':'readonly')+'></textarea>'+
@@ -2356,18 +2874,36 @@ document.addEventListener('keydown',e=>{
   panel(importing);
   if(importing)el('bkImport').focus({preventScroll:true});
  }
- el('settings').onclick=()=>{if(!busy&&!dialog.open)settings()};
+ backupPanel=()=>settings();
+ el('settings').onclick=()=>{if(!busy&&!networkBusy&&!dialog.open)settingsHome()};
 })();
 
 
-begin(level,true,saved.playingDay===today()&&meta.last!==today()?today():null);
+platform.track('app_open',{source:platform.startParam?'link':'direct'});
+window.addEventListener('rkplatformexpired',()=>toast('Обнови игру для подключения к Telegram.'));
+const launch=platform.startParam||'';
+begin(level,true,saved.playingDay===today()&&meta.last!==today()?today():null,saved.away&&canStart(journey)?journey:null);
+if(!dialog.open){
+ if(showFreeze())freezeNotice();
+ else if(launch==='weekly')weekly();
+ else if(launch==='archive')calendar();
+ else if(launch==='collection')setPage();
+ else if(launch==='routes')timetable();
+ else if(/^daily_\d{8}$/.test(launch)){
+  const date=launch.slice(6);
+  const d=Date.UTC(+date.slice(0,4),+date.slice(4,6)-1,+date.slice(6))/DAY;
+  if(d>=Kit.startDay&&d<today())openDate(d);else showDaily();
+ }else if(meta.streak&&meta.last<today()-2){lostStreak(meta.streak,meta.last);save()}
+}
+if(platform.offline&&platform.kind==='telegram')toast('Игра запущена локально. Открой заново для подключения к Telegram.');
 if(window.WebGL2RenderingContext&&location.protocol!=='file:'){
- import('./scene/diorama.js?v=23').catch(e=>{
+ import('./scene/diorama.js?v=24').catch(e=>{
   document.documentElement.classList.remove('plush-loading');
   console.warn('Запущена облегчённая сцена',e);
  });
 }
 el('brief').hidden=true;
+requestAnimationFrame(()=>platform.gameReady());
 setInterval(tickClock,1000);
 document.addEventListener('visibilitychange',tickClock);
 

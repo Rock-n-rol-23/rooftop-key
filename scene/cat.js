@@ -1,7 +1,7 @@
 // Plush • WebGL 2. The balcony, rooftop and Dymok use one set of buffers and
 // textures. Every actor gets its own armature, morph values and animation clock.
 import * as T from './three.js';
-import {finishProp} from './finish.js?v=23';
+import {finishProp} from './finish.js?v=24';
 
 const clamp=x=>Math.max(0,Math.min(x,1));
 const loops=new Set(['idle_balcony','rooftop_sleep','victory_hold_loop','state_tense']);
@@ -185,6 +185,8 @@ export function createCat(gltf,{gray=false,key=null,foley=()=>{}}={}){
    const shut=Math.max(values[dict.eyes_sleep],values[dict.eyes_happy],values[dict.blink_L],values[dict.blink_R]);
    const amount=clamp(1-shut);
    if(smile)values[dict.blink_R]+=smile*amount;
+   // The eye nearest the eyepiece stays open. Close the far eye gradually.
+   if(pose.telescope)values[dict.blink_L]+=pose.telescope*.97*amount;
    if(speech)values[dict.mouth_open_meow]+=speech*(1-values[dict.mouth_open_meow]);
    open=Math.min(open,amount*(1-smile));
   }

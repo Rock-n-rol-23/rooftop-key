@@ -1,0 +1,12 @@
+{
+  "name": "rooftop-key-telegram",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "node app.js",
+    "metrics": "node metrics.js",
+    "export:clickhouse": "node clickhouse.js"
+  }
+}

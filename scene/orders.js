@@ -53,7 +53,22 @@ export function makeOrders(scene){
   }
   for(const b of Object.values(batches))b.instanceMatrix.needsUpdate=true;
  }
- return {cam,measure};
+ // Each completed sign keeps a warmer, lighter enamel. The DOM checkmark
+ // scales over the same three panels. A short gleam follows the sound cue.
+ const tint=new T.Color(),panel=batches.panel,previous=new Float32Array(3).fill(-1);
+ function update(done,flash){
+  let changed=false;
+  for(let i=0;i<3;i++){
+   const k=done[i]?1+flash[i]*flash[i]:0;
+   if(Math.abs(previous[i]-k)<.001)continue;
+   previous[i]=k;
+   const shine=Math.max(0,k-1);
+   tint.setRGB(1+k*1.85+shine*6,1+k*.51+shine*.69,1+k*.074);
+   panel.setColorAt(i,tint);changed=true;
+  }
+  if(changed)panel.instanceColor.needsUpdate=true;
+ }
+ return {cam,measure,update};
 }
 
 // A second, physical indicator beside the fragile order's numbered plaque.

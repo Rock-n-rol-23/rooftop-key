@@ -65,7 +65,7 @@ function texture(w,h,paint,repeat=false){
 // the room atlas. Read these images lazily, including on replay in 2D mode.
 function artwork(stem,tiled=false){
  if(typeof document==='undefined')return null;
- const map=new T.TextureLoader().load('assets/'+stem+'.webp?v=23',()=>window.diorama?.refresh?.());
+ const map=new T.TextureLoader().load('assets/'+stem+'.webp?v=24',()=>window.diorama?.refresh?.());
  map.colorSpace=T.SRGBColorSpace;
  if(tiled)map.wrapS=map.wrapT=T.RepeatWrapping;
  return map;

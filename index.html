@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#122040">
 <title>Ключ от крыши · Плюш и ночной лифт</title>
-<meta name="description" content="Доставляй заказы с котом Плюшем в объёмном доме. 36 головоломок, ежедневный рейс и собственная крыша над ночным городом.">
+<meta name="description" content="Доставляй заказы с котом Плюшем в объёмном доме. 36 уровней, рейсы недели и бесконечная ночная смена.">
 <link rel="canonical" href="https://rock-n-rol-23.github.io/rooftop-key/">
 <link rel="alternate" type="application/pdf" title="Ключ от крыши · Обзор v2.3" href="game.pdf">
 <meta name="robots" content="index,follow,max-image-preview:large">
@@ -29,24 +29,30 @@
 </script>
 <link rel="preload" href="assets/plush.webp" as="image">
 <link rel="preload" href="assets/rooms.webp" as="image">
-<link rel="stylesheet" href="game.css?v=23">
-<link rel="stylesheet" href="layout.css?v=23">
-<link rel="stylesheet" href="roof-layout.css?v=23">
-<script src="viewport.js?v=23" defer></script>
-<script src="game.js?v=23" defer></script>
+<link rel="stylesheet" href="game.css?v=24">
+<link rel="stylesheet" href="layout.css?v=24">
+<link rel="stylesheet" href="roof-layout.css?v=24">
+<link rel="stylesheet" href="extra.css?v=24">
+<script src="platform-config.js?v=24" defer></script>
+<script src="platform.js?v=24" defer></script>
+<script src="viewport.js?v=24" defer></script>
+<script src="journeys.js?v=24" defer></script>
+<script src="roof-bonus.js?v=24" defer></script>
+<script src="extra.js?v=24" defer></script>
+<script src="game.js?v=24" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "VideoGame",
   "name": "Ключ от крыши",
-  "softwareVersion": "2.3",
+  "softwareVersion": "2.4",
   "alternateName": "Rooftop Key",
   "inLanguage": "ru",
   "url": "https://rock-n-rol-23.github.io/rooftop-key/",
   "genre": "Головоломка",
   "gamePlatform": "Веб-браузер",
   "isAccessibleForFree": true,
-  "description": "В головоломке с котом Плюшем нужно доставлять предметы на три этажа, собрать заказы и вернуть ключ в лифт. В игре 36 уровней и ежедневное задание.",
+  "description": "В головоломке с котом Плюшем нужно доставлять предметы на три этажа, собрать заказы и вернуть ключ в лифт. В игре 36 уровней, рейс дня, шесть рейсов недели и ночная смена.",
   "image": "https://rock-n-rol-23.github.io/rooftop-key/screens/desktop.jpg",
   "screenshot": [
     "https://rock-n-rol-23.github.io/rooftop-key/screens/start.jpg",
@@ -65,7 +71,7 @@
 <article id="brief" aria-labelledby="brief-name">
  <h1 id="brief-name">Ключ от крыши</h1>
  <p>Плюш ждёт на балконе ночного дома. Помоги ему развезти растения, пластинки и круассаны по трём этажам и получить золотой ключ. В эту головоломку можно играть в браузере на телефоне и компьютере.</p>
- <p><a href="review.html">Правила и обзор v2.3</a> · <a href="game.pdf">Обзор v2.3 в PDF</a> · <a href="plush.html?v=23">Плюш в 3D</a></p>
+ <p><a href="review.html?v=24">Как играть · v2.4</a> · <a href="game.pdf">Обзор v2.3 в PDF</a></p>
  <img src="screens/desktop.jpg" width="1280" height="800" loading="lazy" fetchpriority="low" alt="Первый уровень. В лифте растение, а на первом этаже справа лежит ключ.">
  <h2>Как сделать ход</h2>
  <p>Выбери этаж. Предмет из лифта займёт первое место слева. Остальные сдвинутся на одну позицию вправо, а крайний предмет вернётся в кабину. Сверяйся с заказом на вывеске у каждой полки. Чтобы выиграть, собери сразу все три заказа и оставь ключ в лифте.</p>
@@ -76,7 +82,7 @@
   <li>Отправь круассан на первый этаж. Ключ вернётся в лифт и перелетит в лапы Плюша.</li>
  </ol>
  <p>В игре 36 уровней. Постепенно появляются заказы из разных вещей, запертые этажи, двойной лифт и хрупкий груз с ограничением по ходам. На крыше за ключи можно купить лежанку, телескоп и гирлянду, сменить небо или позвать гостей.</p>
- <p>Каждый день в 03:00 по Москве появляется общий для всех рейс. За серии побед в 7, 14 и 30 дней Плюш получает украшения. Прогресс хранится в браузере. В настройках можно скопировать код сохранения и перенести его на другое устройство.</p>
+ <p>Каждый день в 03:00 по Москве появляется общий для всех рейс. За серии побед в 7, 14 и 30 дней Плюш получает украшения. В календаре есть архив и шесть рейсов недели. После 36 уровней открывается «Ночная смена». Прогресс хранится в браузере. В настройках можно скопировать код сохранения и перенести его на другое устройство.</p>
  <noscript><p>Чтобы сыграть, включи JavaScript. Правила, снимки экранов и PDF открываются и без него.</p></noscript>
 </article>
 <svg width="0" height="0" class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -126,15 +132,15 @@
  <stop stop-color="#ffeac8"/><stop offset=".33" stop-color="#f8d0fd" stop-opacity=".05"/><stop offset=".66" stop-color="#66a5ff" stop-opacity=".36"/><stop offset="1" stop-color="#9958e2"/>
 </linearGradient>
 <linearGradient id="rk-card" x2="1" y2=".6">
- <stop stop-color="#764068"/><stop offset=".37" stop-color="#301941"/><stop offset=".73" stop-color="#512058"/><stop offset="1" stop-color="#291235"/>
+ <stop stop-color="#f6fff4"/><stop offset=".37" stop-color="#fff5cb"/><stop offset=".73" stop-color="#a5ece8"/><stop offset="1" stop-color="#65b2bc"/>
 </linearGradient>
 <linearGradient id="rk-pink" x2=".25" y2="1">
  <stop stop-color="#ffd7d1"/><stop offset=".23" stop-color="#ff7eb9"/><stop offset=".75" stop-color="#fa225e"/><stop offset="1" stop-color="#b60036"/>
 </linearGradient>
 <symbol id="rk-B" viewBox="0 0 96 96" stroke-linecap="round" stroke-linejoin="round">
  <g transform="rotate(-5 49 51)">
-  <rect x="6" y="50" width="83" height="39" rx="2" fill="#220d1b" stroke="#65233e" stroke-width="2"/>
-  <circle cx="45" cy="45" r="39.5" fill="url(#rk-vinyl)" stroke="#a77787" stroke-width="1.5"/>
+  <rect x="6" y="50" width="83" height="39" rx="2" fill="#317581" stroke="#19465a" stroke-width="2"/>
+  <circle cx="45" cy="45" r="39.5" fill="url(#rk-vinyl)" stroke="#cfb6d6" stroke-width="1.5"/>
   <path d="M45 45L9 31A39 39 0 0 1 29 10ZM45 45L61 80A39 39 0 0 1 81 59ZM45 45L69 15A39 39 0 0 1 75 21Z" fill="url(#rk-groove)" opacity=".94"/>
   <g stroke="#b299ff" fill="none" opacity=".3" stroke-width=".7">
    <circle cx="45" cy="45" r="21"/><circle cx="45" cy="45" r="25"/><circle cx="45" cy="45" r="28"/><circle cx="45" cy="45" r="32"/><circle cx="45" cy="45" r="35"/>
@@ -142,45 +148,49 @@
   <circle cx="45" cy="45" r="16" stroke="#240f26" stroke-width="2" fill="url(#rk-pink)"/>
   <circle cx="45" cy="45" r="13" fill="#ff3683"/>
   <circle cx="45" cy="45" r="3.5" fill="#261531" stroke="#ffbb8c"/>
-  <path d="M6 64H89V86Q89 90 86 90H9Q6 90 6 86Z" fill="url(#rk-card)" stroke="#130620" stroke-width="2"/>
-  <path d="M7 64H88M7 85H88" stroke="url(#rk-rim)" stroke-width="1.8"/>
-  <path d="M15 74v2M20 72v6M26 75v.5M31 71v8M38 74v2M45 69v12M52 72v6M58 74v2M65 71v8M71 74v2M77 72v6M82 75v.5" stroke="#ffad66" stroke-width="2.5"/>
+  <path d="M6 64H89V86Q89 90 86 90H9Q6 90 6 86Z" fill="url(#rk-card)" stroke="#083b57" stroke-width="2"/>
+  <path d="M7 64H88M7 85H88" stroke="#318599" stroke-width="1.8"/>
+  <path d="M15 74v2M20 72v6M26 75v.5M31 71v8M38 74v2M45 69v12M52 72v6M58 74v2M65 71v8M71 74v2M77 72v6M82 75v.5" stroke="#84214f" stroke-width="3.1"/>
  </g>
  <path d="M69 22L72 6Q73 2 79 4C93 9 96 18 90 25Q88 27 85 25C86 18 84 15 79 14L76 30C74 41 53 42 54 30C55 24 61 20 69 22Z" fill="url(#rk-pink)" stroke="#84043e" stroke-width="1.8"/>
  <path d="M58 30Q60 24 67 26M73 16L75 7Q81 7 85 11" fill="none" stroke="#fff0e1" stroke-width="2"/>
 </symbol>
 <radialGradient id="rk-puff" cx=".24" cy=".22" r=".83">
- <stop stop-color="#fff197"/><stop offset=".26" stop-color="#ffbc43"/><stop offset=".62" stop-color="#ff772b"/><stop offset=".85" stop-color="#c44311"/><stop offset="1" stop-color="#752018"/>
+ <stop stop-color="#ffe0b2"/><stop offset=".26" stop-color="#ff9953"/><stop offset=".62" stop-color="#d95522"/><stop offset=".85" stop-color="#ac2b11"/><stop offset="1" stop-color="#752018"/>
 </radialGradient>
 <linearGradient id="rk-pastry" x2=".94" y2=".32">
- <stop stop-color="#ce4c0a"/><stop offset=".26" stop-color="#ffae36"/><stop offset=".61" stop-color="#ff8726"/><stop offset=".89" stop-color="#c33a10"/><stop offset="1" stop-color="#822914"/>
+ <stop stop-color="#ad3512"/><stop offset=".26" stop-color="#f67b35"/><stop offset=".61" stop-color="#d65420"/><stop offset=".89" stop-color="#972917"/><stop offset="1" stop-color="#822914"/>
 </linearGradient>
 <g id="rk-horn" stroke-linecap="round">
  <path d="M22 55Q25 67 21 79C15 93 7 84 9 76L12 60Z" fill="url(#rk-puff)" stroke="#71231d" stroke-width="1.6"/>
  <path d="M15 61Q22 73 16 82M10 76Q13 80 18 80" fill="none" stroke="#ffd269" stroke-width="1.6"/>
  <path d="M30 43C23 41 15 44 6 54Q1 62 7 73Q16 70 24 77Q34 79 39 70Z" fill="url(#rk-pastry)" stroke="#7e2617" stroke-width="1.5"/>
- <path d="M6 71Q16 66 29 75Q19 63 7 68M6 65Q13 59 22 66Q11 62 6 65" fill="#ffcd60"/>
+ <path d="M6 71Q16 66 29 75Q19 63 7 68M6 65Q13 59 22 66Q11 62 6 65" fill="#ffc685"/>
  <path d="M6 59Q16 59 28 72Q37 83 44 74C49 67 37 22 24 31Q8 34 4 50Q2 57 6 59" fill="url(#rk-puff)" stroke="#892116" stroke-width="1.4"/>
- <path d="M6 54Q24 54 35 74Q21 61 6 59ZM9 49Q24 49 29 61Q21 52 9 49" fill="#ffce5b"/>
- <path d="M7 56Q23 56 34 72M14 40Q16 37 21 36" fill="none" stroke="#fff5aa" stroke-width="1.9"/>
+ <path d="M6 54Q24 54 35 74Q21 61 6 59ZM9 49Q24 49 29 61Q21 52 9 49" fill="#ffa569"/>
+ <path d="M7 56Q23 56 34 72M14 40Q16 37 21 36" fill="none" stroke="#ffe1ad" stroke-width="1.9"/>
  <path d="M44 79C37 68 28 51 13 42Q10 38 14 33Q21 22 34 20Q48 22 52 40L49 77Z" fill="url(#rk-puff)" stroke="#b03810" stroke-width="1.5"/>
- <path d="M15 37Q37 51 43 75Q28 47 14 41ZM19 33Q27 34 36 49Q26 37 19 33" fill="#ffd666"/>
- <path d="M16 36Q28 42 34 54M19 30Q23 26 28 26" fill="none" stroke="#fff6ab" stroke-width="2"/>
+ <path d="M15 37Q37 51 43 75Q28 47 14 41ZM19 33Q27 34 36 49Q26 37 19 33" fill="#ffbc7a"/>
+ <path d="M16 36Q28 42 34 54M19 30Q23 26 28 26" fill="none" stroke="#ffe6b6" stroke-width="2"/>
 </g>
 <symbol id="rk-C" viewBox="0 0 96 96" stroke-linejoin="round" stroke-linecap="round">
  <use href="#rk-horn"/>
  <use href="#rk-horn" transform="translate(96 0) scale(-1 1)"/>
  <path d="M26 26C25 11 49 4 64 17Q74 24 66 36C60 46 57 65 54 76Q53 81 46 80Q42 80 41 74C39 58 35 42 26 26Z" stroke="#962a14" stroke-width="1.6" fill="url(#rk-pastry)"/>
- <path d="M30 26C42 34 47 64 46 76Q41 52 31 33ZM37 27Q46 33 48 52Q42 33 37 27" fill="#ffd35a"/>
- <path d="M30 24Q40 34 42 47M33 19Q39 14 52 15" stroke="#fff6b7" stroke-width="2.9" fill="none"/>
- <path d="M54 21Q62 19 65 25Q63 21 54 21M51 74Q53 46 62 33L57 47Z" fill="#ffac43"/>
+ <path d="M30 26C42 34 47 64 46 76Q41 52 31 33ZM37 27Q46 33 48 52Q42 33 37 27" fill="#ffbc83"/>
+ <path d="M30 24Q40 34 42 47M33 19Q39 14 52 15" stroke="#fff1cb" stroke-width="2.9" fill="none"/>
+ <path d="M54 21Q62 19 65 25Q63 21 54 21M51 74Q53 46 62 33L57 47Z" fill="#f79751"/>
  <g fill="#fffad3"><ellipse cx="25" cy="28" rx="2" ry="1"/><circle cx="9" cy="51" r="1"/><circle cx="46" cy="21" r="1.7"/><circle cx="50" cy="25" r="1"/><circle cx="75" cy="35" r="1.4"/><circle cx="81" cy="46" r="1"/></g>
 </symbol>
 <g id="rk-bow">
  <circle cx="48" cy="10" r="12"/><circle cx="34.5" cy="23" r="12.5"/><circle cx="61.5" cy="23" r="12.5"/>
 </g>
+<radialGradient id="rk-key-aura">
+ <stop stop-color="#ffeb8b" stop-opacity=".82"/><stop offset=".48" stop-color="#ffbc1d" stop-opacity=".44"/><stop offset="1" stop-color="#ffba00" stop-opacity="0"/>
+</radialGradient>
 <symbol id="rk-K" viewBox="0 0 96 96" stroke-linejoin="round" stroke-linecap="round">
- <g transform="rotate(45 48 48)" stroke="#81330d">
+ <ellipse cx="48" cy="49" rx="74" ry="31" transform="rotate(-45 48 49)" fill="url(#rk-key-aura)"/>
+ <g transform="rotate(45 48 48)" stroke="#71380d">
   <path d="M50 78H69V86H64V91H69V97H50Z" fill="url(#rk-brass)" stroke-width="3"/>
   <path d="M50 80H67M60 90V83" stroke="#fff6a2" stroke-width="2"/>
   <rect x="41" y="24" width="14" height="83" rx="5.5" fill="url(#rk-rim)" stroke-width="2.4"/>
@@ -199,6 +209,7 @@
   <path d="M42 17H54L57 22H39Z" stroke="none" fill="#95ffff"/>
   <path d="M39 22L48 29L57 22Z" stroke="none" fill="#02bfd1"/>
   <path d="M40 21L43 17H47" stroke="#fff" fill="none" stroke-width="2.5"/>
+  <path transform="rotate(-44 40 3)" d="M40 -8L42 1L50 3L42 5L40 14L38 5L30 3L38 1Z" stroke="none" fill="#ffffe9"/>
  </g>
 </symbol>
 <radialGradient id="rk-star" cx=".45" cy=".36" r=".6">
@@ -242,7 +253,7 @@
  <path d="M41 78L44 66A9 9 0 1 1 52 66L55 78Z" fill="#411629"/>
 </symbol>
 <symbol id="rk-hourglass" viewBox="0 0 64 80">
- <path d="M10 10Q10 24 25 39Q10 51 10 70H54Q54 51 39 39Q54 24 54 10Z" fill="#ffcf96" fill-opacity=".42" stroke="#fff9df" stroke-width="3"/>
+ <path d="M10 10Q10 24 25 39Q10 51 10 70H54Q54 51 39 39Q54 24 54 10Z" fill="#5c2345" stroke="#fff9df" stroke-width="4.2"/>
  <path d="M4 13H60V4H4ZM4 67H60V76H4Z" fill="url(#rk-rim)" stroke="#ffce70" stroke-width="2.4" stroke-linejoin="round"/>
 </symbol>
 <symbol id="rk-calendar" viewBox="0 0 96 96">
@@ -270,12 +281,20 @@
 </defs></svg>
 <div id="sky" aria-hidden="true"><div class="view"></div><div class="lane"></div><div class="rim"></div><canvas id="nightlife"></canvas><div id="sparks"></div><div class="shoot"></div></div>
 <main id="stage">
- <nav aria-label="Меню игры"><div class="leftNav">
-  <button class="round" id="levels" aria-label="Выбрать уровень" title="Уровни"><svg class="icon"><use href="#i-grid"/></svg></button>
-<button class="round destination" id="home" title="Обустрой крышу Плюша"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12 12 3l10 9M5 10v10h14V10M10 20v-6a2 2 0 1 1 4 0v6M17 7V4h2v5"/></svg><span>Крыша</span><i class="art K" aria-hidden="true"><svg viewBox="0 0 96 96"><use href="#rk-K"/></svg></i><b id="wallet">0</b></button></div>
-  <div class="rightNav"><button id="day" class="round destination" title="Ежедневный рейс"><b id="dayIcon" aria-hidden="true"><svg viewBox="0 0 96 96"><use href="#rk-calendar"/></svg><i id="dayNumber"></i></b><span>Рейс дня</span></button>
-<button class="round" id="sound" aria-label="Выключить звук" title="Звук"></button><button id="settings" class="round" aria-label="Настройки и перенос прогресса" title="Настройки"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.7 2 .9 2.4-1.4 2.1 3.6-2 1.9.4 2.3-.4 2.3 2 1.9-2.1 3.6-2.4-1.4-2 .9L14 22h-4l-.6-2.7-2-.9L5 19.8l-2.1-3.6 2-1.9L4.5 12l.4-2.3-2-1.9L5 4.2l2.4 1.4 2-.9Z"/><circle cx="12" cy="12" r="3.3"/></svg></button><button class="round" id="help" aria-label="Правила игры" title="Правила"><svg class="icon"><use href="#i-help"/></svg></button></div>
+ <nav aria-label="Меню игры">
+  <div class="leftNav">
+   <button class="round destination" id="home" title="Обустрой крышу Плюша"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12 12 3l10 9M5 10v10h14V10M10 20v-6a2 2 0 1 1 4 0v6M17 7V4h2v5"/></svg><span>Крыша</span><span class="roof-keys"><i class="art K" aria-hidden="true"><svg viewBox="0 0 96 96"><use href="#rk-K"/></svg></i><b id="wallet">0</b></span></button>
+   <button id="day" class="round destination" title="Ежедневный рейс"><b id="dayIcon" aria-hidden="true"><svg viewBox="0 0 96 96"><use href="#rk-calendar"/></svg><i id="dayNumber"></i></b><span>Рейс дня</span></button>
+  </div>
+  <div class="rightNav">
+   <button class="round" id="sound" aria-label="Выключить звук" title="Звук"></button>
+   <button id="settings" class="round" aria-label="Настройки и перенос прогресса" title="Настройки"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.7 2 .9 2.4-1.4 2.1 3.6-2 1.9.4 2.3-.4 2.3 2 1.9-2.1 3.6-2.4-1.4-2 .9L14 22h-4l-.6-2.7-2-.9L5 19.8l-2.1-3.6 2-1.9L4.5 12l.4-2.3-2-1.9L5 4.2l2.4 1.4 2-.9Z"/><circle cx="12" cy="12" r="3.3"/></svg></button>
+  </div>
  </nav>
+ <div hidden>
+  <button class="round" id="levels" aria-label="Выбрать уровень" title="Уровни"><svg class="icon"><use href="#i-grid"/></svg></button>
+  <button class="round" id="help" aria-label="Правила игры" title="Правила"><svg class="icon"><use href="#i-help"/></svg></button>
+ </div>
  <div class="play">
   <h1 class="logo" aria-label="Ключ от крыши"><svg viewBox="-104 -23 1124 180" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
 <linearGradient id="vanilla" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".46" stop-color="#fff6d0"/><stop offset=".82" stop-color="#ffdf91"/><stop offset="1" stop-color="#ffae52"/></linearGradient>
@@ -288,9 +307,9 @@
 <path d="M286 129Q351 104 436 119Q367 114 286 129M479 119Q500 113 536 116Q509 116 479 119"/><use href="#glimmer" transform="translate(458 119) scale(.56)"/>
 </g></svg></h1>
   <div class="hud">
-   <button id="number"><span id="modeName">Уровень</span><span class="metric"><b id="num">1</b><span class="slash" id="total"></span><svg viewBox="0 0 12 7" width="10" aria-hidden="true"><path d="M1 1L6 6 11 1" stroke="currentColor" fill="none" stroke-width="2"/></svg></span></button>
-   <span class="separator"></span><span><span>Ходы</span><span class="metric"><b id="moves">0</b></span></span><span class="separator"></span>
-   <span><span>Цель</span><span class="metric"><b id="par">3</b><i class="art S" aria-hidden="true"><svg viewBox="0 0 96 96"><use href="#rk-S"/></svg></i></span></span>
+   <button id="number" aria-haspopup="dialog" title="Уровни и рейсы"><span id="modeName">Уровень</span><span class="metric"><b id="num">1</b><span class="slash" id="total"></span><svg viewBox="0 0 12 7" width="10" aria-hidden="true"><path d="M1 1L6 6 11 1" stroke="currentColor" fill="none" stroke-width="2"/></svg></span></button>
+   <span class="separator" aria-hidden="true"></span>
+   <span class="move-count" title="Ходы и цель для трёх звёзд"><span>Ходы</span><span class="metric"><b id="moves">0</b><span class="move-divider" aria-hidden="true">/</span><span class="metric-label"> Цель </span><b id="par">3</b><i class="art S" aria-hidden="true"><svg viewBox="0 0 96 96"><use href="#rk-S"/></svg></i></span></span>
   </div>
   <div class="scene">
    <aside class="friend">
@@ -312,7 +331,7 @@
    </aside>
    <div class="cabinet" id="board">
     <i class="stud a"></i><i class="stud b"></i><i class="stud c"></i><i class="stud d"></i>
-    <div class="eaves" aria-hidden="true"></div><div class="captions"><span>Лифт</span><span>Этажи</span><span>Заказы</span></div>
+    <div class="eaves" aria-hidden="true"></div><div id="captions" class="captions" hidden></div>
     <div class="machine">
      <div id="shaft">
       <div class="wire"></div><div class="wire"></div>
@@ -347,7 +366,7 @@
   </div>
   <div class="controls">
    <button class="control" id="undo" aria-keyshortcuts="Z" aria-label="Отменить ход"><svg class="icon"><use href="#i-undo"/></svg><span>Отмена</span></button>
-   <button class="control gold" id="hint" aria-keyshortcuts="H" aria-label="Подсказка"><svg class="icon"><use href="#i-light"/></svg><span>Подсказка</span></button>
+   <button class="control gold" id="hint" aria-keyshortcuts="H" aria-label="Подсказка"><svg class="icon"><use href="#i-light"/></svg><span>Подсказка</span><b id="hintBalance">3</b></button>
    <button class="control" id="restart" aria-keyshortcuts="R" aria-label="Начать этот уровень заново"><svg class="icon"><use href="#i-retry"/></svg><span>Заново</span></button>
   </div>
  </div>

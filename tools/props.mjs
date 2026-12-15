@@ -129,7 +129,7 @@ function plant(){
 }
 
 
-// Midnight vinyl peeking out of a teal jacket, with a candy-pink label and eighth note.
+// Midnight vinyl peeking out of a ivory and teal jacket, with a candy-pink label and eighth note.
 function record(){
   transform=tr(.005,.055,.022,-.075,-.145,.021);
   start('B',.24,.31);
@@ -141,7 +141,7 @@ function record(){
   const tracks=[];
   for(let i=0;i<17;i++)tracks.push([.026+(i%2?.0008:0),.426-i*.015,grooves]);
   profile([[-.023,.025,0x151128],[-.023,.43,0x302353],[-.019,.439,0x161533],[.012,.44,0x262144],
-    [.021,.438,0x3c2f59],[.026,.432,0x706291],...tracks,
+    [.021,.438,0x3c2f59],[.026,.432,0xc79dc7],...tracks,
     [.026,.172,0x11102a],[.031,.163,0x82154c],[.033,.159,0xff85c4],
     [.032,.148,0xff3f98],[.033,.047,0xed1c75],[.034,.036,0xff8abb],[.029,.026,0x4c0a3b],
     [.022,.022,0x0d1026],[-.023,.022,0x0d1026]
@@ -152,15 +152,15 @@ function record(){
     s.moveTo(-.455,y1);s.lineTo(.455,y1);s.lineTo(.455,y2);s.lineTo(-.455,y2);s.closePath();
     extrude(s,d,bevel,col,tr(0,0,z));
   }
-  card(-.28,.13,.025,0x331937,-.067);
-  card(-.293,-.004,.012,(p,n)=>mix(0x21203b,0x74508c,.72+1.6*p.y+n.y*.45),.188);
-  card(-.019,-.012,.002,0xfcc567,.211,.003);
-  card(-.248,-.241,.002,0xe18c52,.212,.002);
-  for(let side of [-.456,.456])include(new T.BoxGeometry(.012,.277,.251),0x2d1941,tr(side,-.146,.058));
-  include(new T.BoxGeometry(.916,.014,.251),0x26193c,tr(0,-.285,.058));
+  card(-.28,.13,.025,0x428893,-.067);
+  card(-.293,-.004,.012,(p,n)=>mix(0x55adba,0xfbf3d4,.97+1.06*p.y+n.y*.53),.188);
+  card(-.019,-.012,.002,0xfff1ad,.211,.003);
+  card(-.248,-.241,.002,0x086474,.212,.002);
+  for(let side of [-.456,.456])include(new T.BoxGeometry(.012,.277,.251),0x157188,tr(side,-.146,.058));
+  include(new T.BoxGeometry(.916,.014,.251),0x154b69,tr(0,-.285,.058));
   for(let i=-6;i<=6;i++){
     const a=abs(i),h=.012+.067*pow(1-.12*a,.5)*(.5+.5*cos(i*2.37));
-    oval(i*.061,-.127,.211,.014,h,.01,i%2?0xf27aa7:0xffc15a,0,0,0,8);
+    oval(i*.061,-.127,.211,.016,h*1.11,.011,i%2?0x9e2353:0x175772,0,0,0,8);
   }
   transform=tr(.03,.02,.168,0,0,-.076);
   const note=(p,n)=>mix(0xb10f5c,0xff469d,.83+n.y*.37+n.z*.16);
@@ -187,16 +187,16 @@ function croissant(){
   const b=u=>.078+.195*pow(max(0,1-u*u),.88);
   surface(20,33,(ph,k)=>{
     const u=(2*k-1)*.988;
-    return spine(u,ph,.64*b(u)*min(1,.01+12*sin(PI*k)),0x832508);
+    return spine(u,ph,.64*b(u)*min(1,.01+12*sin(PI*k)),0x71211a);
   });
   const rows=[
     [-1.025,.605,0x621708],[-.985,.72,0x8c2104],[-.925,.80,0xa7370b],
-    [-.872,.854,0xe47219],[-.811,.914,0xffb636],[-.788,.901,0xeb7314],
-    [-.704,.934,0xffd859],[-.671,.918,0xf29827],[-.596,.972,0xffdb67],
-    [-.502,.993,0xffb230],[-.316,1.04,0xff8616],[-.061,1.052,0xf1740b],
-    [.188,1.036,0xe65609],[.39,1.009,0xbf3e0a],[.52,.98,0xe4650c],
-    [.605,.967,0xffad27],[.655,.935,0xc75405],[.725,.91,0xf6a138],
-    [.785,.85,0xbd420b],[.867,.798,0x8a2609],[.926,.70,0x591205],[1.042,.59,0x42130c]
+    [-.872,.854,0xbd421a],[-.811,.914,0xf48d39],[-.788,.901,0xc85620],
+    [-.704,.934,0xffc573],[-.671,.918,0xe76a29],[-.596,.972,0xffbf74],
+    [-.502,.993,0xfa8837],[-.316,1.04,0xe86927],[-.061,1.052,0xce4819],
+    [.188,1.036,0xb63215],[.39,1.009,0x90200e],[.52,.98,0xc5401d],
+    [.605,.967,0xf67d32],[.655,.935,0xab3112],[.725,.91,0xe8662e],
+    [.785,.85,0x982211],[.867,.798,0x741a0c],[.926,.70,0x591205],[1.042,.59,0x42130c]
   ];
   // Five readable, deep folds and two small coiled ends.
   const breaks=[-.942,-.618,-.266,.253,.61,.94];
@@ -219,7 +219,7 @@ function croissant(){
       const h=cy+-cos(ph)*sin(a)*r;
       const y=h<-.118?-.118+.19*(h+.118):h;
       const z=cz+sin(ph)*r;
-      const hue=mix(0x9b2405,0xffba39,.32+.33*cos(f*20)+.1*sin(ph));
+      const hue=mix(0x78190d,0xf78a41,.32+.33*cos(f*20)+.1*sin(ph));
       return [x,y,z,hue];
     },null,s<0);
   }
@@ -228,13 +228,13 @@ function croissant(){
 function key(){
   start('K',.58,.228);
   transform=tr(0,0,0,.025,-.145,-.701);
-  const brass=0xea9221,gold=0xffbe38,rim=0xffd961,patina=0x9c461d;
+  const brass=0xf0a717,gold=0xffcc20,rim=0xffed7e,patina=0x994609;
   for(let i=-1;i<=1;i++){
     const a=i*PI/2;
     const x=.152*sin(a),y=.246+.166*cos(a);
     ring(x,y,0,.135,.062,(p,n)=>mix(brass,rim,.15+.66*abs(n.z)),0,0,0,48,14);
     ring(x,y,.056,.136,.013,gold,0,0,0,48,8);
-    ring(x,y,.046,.16,.01,0xffd75d,0,0,0,48,8);
+    ring(x,y,.046,.16,.01,0xffea75,0,0,0,48,8);
   }
   profile([
     [-.666,.003,0x692619],[-.666,.052,0xab591b],[-.675,.058,0xf8a927],[-.671,.066,rim],
@@ -248,7 +248,7 @@ function key(){
     oval(i*.089,.045,.009,.054,.056,.054,gold);
     oval(i*.005,.242,i*.042,.125,.129,.054,brass,0,0,0,20);
     ring(0,.242,.091*i,.092,.019,rim,0,0,0,32,8);
-    include(new T.IcosahedronGeometry(.095,0), (p,n)=>mix(0x006eab,0x54f7ff,.27+n.y*.57+abs(n.z)*.31),tr(0,.242,.111*i,0,0,.41));
+    include(new T.IcosahedronGeometry(.095,0), (p,n)=>mix(0x006eab,0x1adcff,.27+n.y*.57+abs(n.z)*.31),tr(0,.242,.111*i,0,0,.41));
     for(let s=0;s<6;s++)oval(.094*sin(s*PI/3),.242+.094*cos(s*PI/3),.11*i,.018,.018,.019,rim,0,0,0,8);
   }
   ring(0,-.442,.001,.076,.007,rim,PI/2);

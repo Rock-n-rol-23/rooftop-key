@@ -1,8 +1,10 @@
 /* The viewport stays stable while a dialog scrolls or Safari changes its chrome. */
 :root{
  --vw-game:100vw;--vh-game:100vh;
- --safe-t:env(safe-area-inset-top,0px);--safe-r:env(safe-area-inset-right,0px);
- --safe-b:env(safe-area-inset-bottom,0px);--safe-l:env(safe-area-inset-left,0px);
+ --safe-t:max(env(safe-area-inset-top,0px),var(--tg-top,0px));
+ --safe-r:max(env(safe-area-inset-right,0px),var(--tg-right,0px));
+ --safe-b:max(env(safe-area-inset-bottom,0px),var(--tg-bottom,0px));
+ --safe-l:max(env(safe-area-inset-left,0px),var(--tg-left,0px));
  --rail-gap:clamp(8px,1.13vw,26px);
 }
 @supports(height:100dvh){:root{--vh-game:100dvh}}
@@ -12,8 +14,9 @@ html[data-frame],html[data-frame] body{
 }
 html[data-frame] #stage{
  position:fixed;inset:0 auto auto 0;display:block;height:var(--vh-game);min-height:0;width:var(--vw-game);
- padding:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);touch-action:manipulation;overscroll-behavior:none;
+ touch-action:manipulation;overscroll-behavior:none;
 }
+html #stage{padding:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l)}
 #stage :is(.machine,.diorama){touch-action:none}
 #stage .play{display:block;position:absolute;left:var(--stage-x);top:var(--stage-y);width:var(--scene-w);height:var(--scene-h)}
 #stage nav{position:absolute;left:var(--nav-x);top:var(--nav-y);right:auto;width:var(--nav-width);height:var(--nav-height);gap:8px}
@@ -28,7 +31,7 @@ html[data-frame] #stage{
  display:flex;flex-flow:column;flex:1 1 0;min-width:0;min-height:0;height:100%;
  padding:1.02cqw .91cqw .96cqw;
 }
-#stage .cabinet .captions{flex-shrink:0}
+#stage .cabinet .captions{display:none}
 #stage .machine{flex:1 1 0;min-height:0;height:0;grid-template-rows:minmax(0,1fr);grid-template-columns:17% 83%}
 #stage .double .machine{grid-template-columns:21% 79%}
 #stage .hud,#stage .controls{margin:0;position:absolute;left:0;z-index:4}
@@ -36,23 +39,61 @@ html[data-frame] #stage{
 #stage #number{min-height:44px;min-width:44px}
 #stage .controls{top:var(--action-y);gap:var(--rail-gap)}
 #stage .controls .control{height:var(--action-h);min-width:44px;min-height:44px;padding:0;line-height:1}
-/* Match the side information rail to the balcony without covering a room. */
-:root:not([data-frame=stack]) #stage .hud{
- width:25.3%;display:grid;grid-template-columns:1.31fr 1px 1fr 1px 1fr;gap:0;
- padding:0 .3cqw;font-size:clamp(10px,1.26cqw,41px);border-radius:1.6cqw
+/* The level selector is clickable, the adjacent star is the par marker. */
+#stage .hud{
+ display:grid;grid-template-columns:minmax(44px,1fr) 1px minmax(0,1.04fr);align-items:center;
+ gap:0;padding:0;width:25.3%;font-size:clamp(11px,1.28cqw,40px);border-radius:1.6cqw;
+ background:linear-gradient(111deg,#ffce6d12,transparent 42%) padding-box,
+  var(--grain) padding-box,var(--leather) padding-box,var(--trim) border-box;
 }
-:root:not([data-frame=stack]) .hud>span:not(.separator),:root:not([data-frame=stack]) .hud #number{
- height:100%;min-height:0;gap:.14em;display:flex;flex-direction:column;align-items:center;justify-content:center;
+#stage .hud :is(#number,.move-count){
+ width:100%;height:100%;min-height:0;gap:.15em;display:flex;flex-direction:column;
+ align-items:center;justify-content:center;
 }
-:root:not([data-frame=stack]) .hud .separator{height:46%}
+#stage #number{
+ border-radius:calc(1.6cqw - 2px) 0 0 calc(1.6cqw - 2px);
+ background:linear-gradient(#45c1af31,#2f8f8136 38%,#2c564572);
+ box-shadow:inset 0 1px #ffe5b34a,inset 0 -1px #4c1818ac;
+}
+#stage #number:active{background:#ffd57523}
+#stage .hud .separator{height:73%;background:linear-gradient(transparent,#f3bf78 25%,#d99551 75%,transparent)}
 .hud .metric{display:inline-flex;align-items:baseline;justify-content:center;gap:.22em}
-.hud .metric .art,.hud .metric>svg{align-self:center}
-.hud .metric .art{margin:0}
-.hud .metric>svg{width:.72em}
-.hud .metric .slash{margin:0}
-:root:not([data-frame=stack]) .hud b{font-size:1.82em;line-height:1}
-.hud[data-daily] #num{font-size:1.09em}
-:root:not([data-frame=stack]) .hud[data-daily] #num{font-size:1.09em;line-height:1.8}
+.hud .metric :is(.art,svg,.move-divider){align-self:center}
+.hud .metric .art{margin:0;width:1.32em}
+.hud .metric>svg{width:.84em;color:#ffe095}
+#stage .hud .metric b{font-size:1.8em;line-height:1}
+#stage .hud .metric #moves{color:#fff0cc}
+.hud .move-divider{color:#d7a979;font-size:1.06em;transform:rotate(6deg)}
+.hud .metric-label,.hud #total{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#stage .hud[data-daily] .metric #num{font-size:1.16em;line-height:1.56}
+#stage #modeName{max-width:94%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stage #hintBalance,#stage #home .roof-keys{
+ display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;gap:.1em;
+ font-family:var(--title);font-weight:800;font-variant-numeric:lining-nums tabular-nums;
+}
+#stage #hintBalance,:root:not([data-frame=wide]) #stage #home .roof-keys{
+ position:absolute;z-index:1;box-sizing:border-box;border-radius:3em;
+ background:linear-gradient(#6e392b,#38192a) padding-box,var(--trim) border-box;
+ border:1.5px solid transparent;color:#fff5c7;box-shadow:0 1px 3px #261027,0 0 0 1px #49221d;
+ text-shadow:0 1px 2px #421526;
+}
+#stage #hintBalance{
+ right:-.08em;top:-.3em;min-width:1.68em;height:1.68em;padding:.16em .34em 0;
+ font-size:clamp(12px,1.03em,34px);line-height:1;
+}
+#stage #home .roof-keys{padding-top:0}
+#stage #wallet{max-width:4ch;text-overflow:ellipsis;overflow:hidden}
+:root:not([data-frame=wide]) #stage nav .destination{
+ flex:none;width:var(--nav-size);padding:0;aspect-ratio:1;gap:0;font-size:calc(var(--nav-size)*.37)
+}
+:root:not([data-frame=wide]) #stage nav .destination>span:not(.roof-keys){display:none}
+:root:not([data-frame=wide]) #stage nav #home .icon{display:block;width:1.44em;height:1.44em;translate:0 -12%}
+:root:not([data-frame=wide]) #stage #home .roof-keys{
+ font-size:max(11px,calc(var(--nav-size)*.272));left:50%;bottom:-.58em;translate:-50% 0;
+ height:1.55em;padding:0 .34em 0 .19em;gap:.11em;
+}
+:root:not([data-frame=wide]) #stage #home .art{width:1.23em}
+:root:not([data-frame=wide]) #stage #wallet{padding-top:.11em}
 :root:not([data-frame=stack]) #stage .speech{
  width:92.8%;min-height:17.7%;left:.3%;top:calc(var(--hud-h) + 4.4%);padding:1.05cqw 1.2cqw;
  font-size:clamp(12px,min(1.44cqw,2.68dvh),47px);line-height:1.23;border-radius:1.94cqw;
@@ -70,54 +111,51 @@ html[data-frame] #stage{
 :root[data-frame=wide] .ticket b{font-size:4cqw}
 :root[data-frame=wide] .ticket>.art{width:46%}
 :root[data-frame=wide] .ticket.mixed{height:clamp(40%,13cqw,67%);padding-bottom:.98cqw}
-:root[data-frame=wide] .cabinet.double{height:97.6%}
 :root[data-frame=wide] .cabinet.double .machine{grid-template-columns:20.6% 79.4%}
 :root[data-frame=wide] .scene:has(.cabinet.double) .friend{width:26.25%}
 :root[data-frame=wide] #stage .cabinet.double{height:97.6%}
 /* A single playfield: the balcony sits over the facade in portrait. */
-:root[data-frame=stack] #stage nav>div{gap:clamp(8px,2.1vw,20px)}
+:root[data-frame=stack] #stage nav>div{gap:var(--tab-gap)}
 :root[data-frame=stack] #stage .scene{flex-direction:column}
 :root[data-frame=stack] #stage .friend{width:100%;height:var(--friend-h);pointer-events:none;z-index:3}
-:root[data-frame=stack] #stage .friend #plush{width:min(42%,var(--friend-h));left:20%;translate:-50% 0;bottom:-1.84cqw;pointer-events:auto}
+:root[data-frame=stack] #stage .friend #plush{width:min(45%,var(--friend-h));left:21%;translate:-50% 0;bottom:-1.84cqw;pointer-events:auto}
 :root[data-frame=stack] #stage .speech{
- right:.45%;top:44%;left:auto;width:55%;max-width:none;transform:translateY(-50%);
- padding:2.6cqw 2.2cqw;min-height:min(21cqw,69%);font-size:clamp(12px,min(4.11cqw,2.29dvh),29px);line-height:1.18;
+ right:.45%;top:46%;left:auto;width:54%;max-width:none;transform:translateY(-50%);
+ padding:2.6cqw 2.2cqw;min-height:min(21cqw,69%);font-size:clamp(12px,min(4.08cqw,2.29dvh),29px);line-height:1.18;
 }
+:root[data-frame=stack] #stage .speech:before,
+:root[data-frame=stack] #stage .speech:after{
+ left:-3.86cqw;top:44%;width:4cqw;height:5.8cqw;clip-path:polygon(100% 0,100% 100%,0 58%);
+}
+:root[data-frame=stack] #stage .speech:before{background:#ffebbe}
+:root[data-frame=stack] #stage .speech:after{transform:translateY(.66cqw);background:#c6754c}
 :root[data-frame=stack] #stage .cabinet{width:100%;height:auto;flex:1 1 auto;padding:1.65cqw 1.32cqw 1.44cqw}
 :root[data-frame=stack] #stage .eaves{left:-.56%;width:101.12%}
-:root[data-frame=stack] #stage .hud{left:50%;translate:-50% 0;gap:clamp(6px,2.85cqw,27px);font-size:clamp(11px,3.95cqw,23px);border-radius:50px;padding:0 3.6cqw}
-:root[data-frame=stack] #stage .hud>span:not(.separator),:root[data-frame=stack] #stage .hud button{min-height:0;height:100%}
-:root[data-frame=stack] #stage .hud b{font-size:1.28em}
-:root[data-frame=stack] #stage .hud[data-daily] #num{font-size:1em}
+:root[data-frame=stack] #stage .hud{
+ left:50%;translate:-50% 0;width:var(--hud-w);border-radius:calc(var(--hud-h)*.42);
+ font-size:clamp(10px,min(calc(var(--hud-w)*.08),calc(var(--hud-h)*.255)),23px);
+}
+:root[data-frame=stack] #stage .hud #number{border-radius:calc(var(--hud-h)*.42 - 2px) 0 0 calc(var(--hud-h)*.42 - 2px)}
+:root[data-frame=stack] #stage .hud .metric{gap:.15em}
+:root[data-frame=stack] #stage .hud .metric b{font-size:1.48em}
+:root[data-frame=stack] #stage .hud .metric .art{width:1.12em}
+:root[data-frame=stack] #stage .hud[data-daily] .metric #num{font-size:1em;line-height:1.48}
+:root[data-frame=stack] #stage .hud[data-daily] #number .metric svg{display:none}
+:root[data-mini-hud] #stage .hud #modeName{font-size:.8em}
+:root[data-mini-hud] #stage .hud .move-count>span:first-child{font-size:.85em}
+:root[data-mini-hud] #stage .hud .metric b{font-size:1.32em}
+:root[data-mini-hud] #stage .hud .metric .art{display:none}
+:root[data-mini-hud] #stage .hud[data-daily] .metric #num{font-size:.89em;line-height:1.48}
+:root[data-split-hud] #stage .hud{left:calc(50% + var(--nav-width)*.5 - var(--hud-w));translate:0}
+:root[data-split-hud] #stage .logo{left:calc(50% - var(--nav-width)*.5)}
 :root[data-frame=stack] #stage .controls{width:100%;gap:clamp(8px,2.45cqw,22px)}
 :root[data-frame=stack] #stage .controls .control{flex:1 0 0;font-size:clamp(12px,4.1cqw,27px);gap:.3em}
 :root[data-frame=stack] #stage .controls #hint{flex-grow:1.24}
 :root[data-frame=stack] #stage .cabinet.double .machine{grid-template-columns:21.8% 78.2%}
 :root[data-frame=stack] #stage .scene:has(.double) .friend{height:calc(var(--friend-h) + 2.85cqw)}
 :root[data-frame=stack] #stage .ticket.mixed{padding-bottom:1cqw;height:clamp(43%,13.8cqw,64%)}
-@media(max-width:820px){
- :root[data-frame=stack] #stage nav .round{font-size:calc(var(--nav-size)*.365)}
- :root[data-frame=stack] #stage nav .destination{padding-inline:.52em;font-size:calc(var(--nav-size)*.32)}
- :root[data-frame=stack] #home span{display:none}
- :root[data-frame=stack] #stage #home{gap:.25em}
-}
-@media(max-width:639px){
- :root[data-frame=stack] #stage #day{width:var(--nav-size);padding-inline:0}
- :root[data-frame=stack] #day span{display:none}
-}
-@media(max-width:381px){
- :root[data-frame=stack] #stage #home .icon{display:none}
- :root[data-frame=stack] #stage #home{padding-inline:.36em}
-}
-@media(max-width:347px){
- :root[data-frame=stack] #stage #home{width:var(--nav-size);padding:0;gap:0}
- :root[data-frame=stack] #stage #home .art{display:none}
- :root[data-frame=stack] #stage #home .icon{display:block}
- :root[data-frame=stack] #wallet{position:absolute;right:0;bottom:-.19em;line-height:1.14;background:#613326;padding:.13em .32em;border-radius:1em;box-shadow:0 0 0 1px #f3b36a}
- :root[data-frame=stack] #stage nav{left:50%;translate:-50% 0;width:304px}
-}
-@media(max-width:540px){
- :root[data-frame=stack] #stage .hud[data-daily]{font-size:3.7cqw}
+@media(max-width:375px){
+ :root[data-frame=stack] #stage .controls .control{font-size:clamp(11px,3.85cqw,14px)}
 }
 @media(max-aspect-ratio:1/1) and (min-width:640px){
  :root[data-frame=stack] #stage .ticket b{font-size:3.84cqw}
@@ -129,36 +167,30 @@ html[data-frame] #stage{
  width:var(--rail-w);
 }
 :root[data-frame=compact] #stage nav>div{display:contents}
-:root[data-frame=compact] #stage nav .round{flex:none;width:var(--btn);padding:0;aspect-ratio:1}
-:root[data-frame=compact] nav .destination span,:root[data-frame=compact] nav #home .art{display:none}
-:root[data-frame=compact] #stage nav #home .icon{display:block;width:1.44em;height:1.44em}
-:root[data-frame=compact] #wallet{position:absolute;right:0;bottom:-.19em;background:#633227;line-height:1.1;padding:.12em .31em;box-shadow:0 0 0 1px #ffcf7e;border-radius:1em}
-:root[data-frame=compact] #stage #help{position:absolute;top:0;left:calc(var(--nav-width) - .5 * (var(--rail-w) + var(--nav-size)))}
 :root[data-frame=compact] #stage .logo{display:none}
 :root[data-frame=compact] #stage .controls{
- position:absolute;left:calc(100% + 11px);height:calc(var(--nav-height) - var(--nav-size) - 8px);
+ position:absolute;left:calc(100% + 11px);height:var(--nav-height);
  width:var(--rail-w);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:clamp(8px,4dvh,20px)
 }
 :root[data-frame=compact] #stage .controls .control{width:100%;flex:0 1 var(--action-h);border-radius:2.42cqw;font-size:clamp(10px,1.7cqw,15px);display:flex;flex-direction:column;gap:.29em}
 :root[data-frame=compact] #stage .controls .icon{width:1.78em;height:1.78em}
-:root[data-frame=compact] #stage .hud{width:25.6%;font-size:clamp(9px,1.8cqw,14px);border-radius:2.31cqw;padding-inline:0}
+:root[data-frame=compact] #stage .hud{width:25.6%;min-width:96px;font-size:clamp(9px,1.83cqw,14px);border-radius:2.31cqw;padding-inline:0}
+:root[data-frame=compact] #stage .hud .metric{gap:.15em}
+:root[data-frame=compact] #stage .hud .metric b{font-size:1.48em}
+:root[data-frame=compact] #stage .hud[data-daily] .metric #num{font-size:1em;line-height:1.48}
+:root[data-frame=compact] #stage .hud[data-daily] .metric svg{display:none}
+:root[data-frame=compact] #stage #hintBalance{font-size:clamp(11px,1.95cqw,15px);right:-.22em}
+:root[data-frame=compact] #stage .hud .art{width:1.1em}
 :root[data-frame=compact] #stage .speech{font-size:clamp(10px,min(2.1cqw,3.48dvh),15px);min-height:20%;padding:1cqw .76cqw}
 :root[data-frame=compact] .friend #plush{left:46%;translate:-50% 0;bottom:3.5%;width:min(92%,calc(var(--scene-h)*.46))}
 :root[data-frame=compact] #stage .cabinet.double{height:97.7%}
 @media(max-width:760px) and (orientation:landscape){
  :root[data-frame=compact] #stage .controls .control span{display:none}
  :root[data-frame=compact] #stage .controls .control{border-radius:32%;font-size:14px}
- :root[data-frame=compact] #stage .hud b{font-size:1.5em}
- :root[data-frame=compact] #stage .hud[data-daily] .slash{display:none}
-}
-@media(max-width:640px) and (orientation:landscape){
- :root[data-frame=compact] #stage .hud[data-daily] #num{font-size:1em}
- :root[data-frame=compact] #stage .hud .metric>svg{display:none}
- :root[data-frame=compact] #stage .hud .slash{display:none}
 }
 @media(min-height:520px) and (max-height:680px) and (orientation:landscape){
- :root[data-frame=wide] #stage .controls .control{font-size:1.32cqw}
- :root[data-frame=wide] #stage nav .destination span{display:none}
+ :root[data-frame=wide] #stage .controls .control{font-size:clamp(9px,1.18cqw,14px)}
+ :root[data-frame=wide] #stage nav .destination>span:not(.roof-keys){display:none}
 }
 @media(hover:hover) and (pointer:fine){
  #stage .floor:not([aria-disabled=true]):is(:hover,:focus-visible) .rack{
@@ -180,12 +212,3 @@ html[data-frame] #stage{
  #stage .cabinet,#stage .friend{transition:height .34s ease-in-out,width .34s ease-in-out}
  :root[data-sizing] #stage :is(.machine,.cabinet,.friend){transition:none}
 }
-
-
-/* Tablet navigation shares its row with the title. */
-:root[data-tablet] #stage nav .destination span{display:none}
-:root[data-tablet] #stage nav .destination{padding-inline:.5em}
-:root[data-tablet] #stage nav #day{width:var(--nav-size);padding:0}
-:root[data-tablet] #stage nav #home{gap:.25em}
-:root[data-tablet] #stage nav>div{gap:clamp(8px,1.55vw,18px)}
-:root[data-tablet] #stage .hud{font-size:clamp(16px,2.72cqw,25px)}
